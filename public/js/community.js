@@ -71,7 +71,7 @@ export async function playerView(ctx) {
     )));
   };
   const react = async (type) => {
-    if (!state.me) { navigate('/login'); return; }
+    if (!state.me) { toast(t('Please sign in to react to players.'), 'info'); navigate('/login'); return; }
     try {
       const r = await api(`/api/players/${player.id}/reactions`, { method: 'POST', body: { type } });
       player.reactions = r.reactions;

@@ -49,11 +49,16 @@ export async function requestOtp({ phone, purpose, userId = null }) {
   new Date(Date.now() + TTL_MINUTES * 60_000).toISOString(), now);
 
   const sent = await sendSms(p, `Sunny Sport Club: your code is ${code}. It expires in ${TTL_MINUTES} minutes.`);
-  const devCode = !sent && process.env.NODE_ENV !== 'production' ? code : null;
+  const testMode = !sent && (process.env.NODE_ENV !== 'production' || process.env.OTP_TEST_MODE === '1');
+  const devCode = testMode ? code : null;
   if (devCode) console.log(`[OTP] ${p} (${purpose}): ${devCode}`);
   return {
-    message: 'If the number is linked to an account, a code has been sent.',
-    ...(devCode ? { devCode } : {})
+    message: sent
+      ? 'A code has been sent to your phone.'
+      : testMode
+        ? 'SMS is not configured - use the test code shown below.'
+        : 'SMS is not configured. Please contact the club.',
+    ...(devCode ? { devCode, testMode: true } : {})
   };
 }
 

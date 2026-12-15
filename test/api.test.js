@@ -307,6 +307,27 @@ test('OTP: verify a phone, sign in with it and recover the password', async () =
   assert.equal(wrong.status, 400);
 });
 
+test('OTP test code is only exposed in production when OTP_TEST_MODE is enabled', async () => {
+  const { requestOtp } = await import('../server/otp.js');
+  const phone = '+8562099999999';
+  const prevEnv = process.env.NODE_ENV;
+  const prevMode = process.env.OTP_TEST_MODE;
+  try {
+    process.env.NODE_ENV = 'production';
+    delete process.env.OTP_TEST_MODE;
+    const hidden = await requestOtp({ phone, purpose: 'login' });
+    assert.equal(hidden.devCode, undefined);
+    process.env.OTP_TEST_MODE = '1';
+    const shown = await requestOtp({ phone, purpose: 'login' });
+    assert.match(shown.devCode, /^\d{6}$/);
+    assert.equal(shown.testMode, true);
+  } finally {
+    process.env.NODE_ENV = prevEnv;
+    if (prevMode === undefined) delete process.env.OTP_TEST_MODE;
+    else process.env.OTP_TEST_MODE = prevMode;
+  }
+});
+
 test('roles: staff cannot list users, admin can, owner can change roles', async () => {
   const denied = await api('/api/admin/users', { session: 'staff' });
   assert.equal(denied.status, 403);

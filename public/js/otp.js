@@ -44,7 +44,8 @@ export function otpWidget({ purpose = 'login', verifyPhone = false, withPassword
       notice.hidden = false;
       notice.replaceChildren(
         h('p', {}, data.message),
-        data.devCode ? h('p', {}, `${t('Test code')}: `, h('strong', {}, data.devCode)) : null
+        data.devCode ? h('p', {}, `${t('Test code')}: `, h('strong', {}, data.devCode)) : null,
+        !data.devCode ? h('p', { class: 'muted small' }, t('If you do not receive the SMS, contact the club to configure Infobip.')) : null
       );
       toast(data.devCode ? t('SMS not configured - use the test code shown.') : t('Code sent.'),
         data.devCode ? 'info' : 'success');

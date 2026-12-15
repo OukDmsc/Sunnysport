@@ -513,7 +513,10 @@ export const km = {
   'Incorrect code.': 'កូដមិនត្រឹមត្រូវ។',
   'Too many attempts. Request a new code.': 'ព្យាយាមច្រើនដងពេក។ សូមស្នើសុំកូដថ្មី។',
   'This phone is not linked to an account.': 'លេខទូរស័ព្ទនេះមិនភ្ជាប់នឹងគណនីណាមួយទេ។',
-  'This phone number is already used by another account.': 'លេខទូរស័ព្ទនេះត្រូវបានប្រើដោយគណនីផ្សេងហើយ។'
+  'This phone number is already used by another account.': 'លេខទូរស័ព្ទនេះត្រូវបានប្រើដោយគណនីផ្សេងហើយ។',
+  'If you do not receive the SMS, contact the club to configure Infobip.': 'ប្រសិនបើអ្នកមិនទទួលបាន SMS សូមទាក់ទងក្លឹបដើម្បីកំណត់ Infobip។',
+  'Please sign in to book a pitch.': 'សូមចូលគណនីដើម្បីកក់ទីលាន។',
+  'Please sign in to react to players.': 'សូមចូលគណនីដើម្បីផ្តល់ប្រតិកម្មលើអ្នកលេង។'
 };
 
 function readLang() {

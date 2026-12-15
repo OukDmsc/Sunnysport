@@ -64,7 +64,7 @@ export async function stadiumView() {
   }
 
   function openBooking(pitch, date, slot) {
-    if (!state.me) { navigate('/login'); return; }
+    if (!state.me) { toast(t('Please sign in to book a pitch.'), 'info'); navigate('/login'); return; }
     formModal({
       title: `${pitch.name} · ${fmtDate(`${date}T00:00:00`)} · ${hourLabel(slot.hour)}`,
       submitLabel: 'Request booking',
