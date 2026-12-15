@@ -1,4 +1,4 @@
-import { db } from './db.js';
+import { get, run } from './db.js';
 import { randomToken, sha256 } from './security.js';
 
 export class ApiError extends Error {
@@ -106,36 +106,36 @@ export function parseCookies(header = '') {
 export function setCookie(res, name, value, { maxAge } = {}) {
   const bits = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
   if (maxAge !== undefined) bits.push(`Max-Age=${maxAge}`);
-  if (process.env.COOKIE_SECURE === '1') bits.push('Secure');
+  if (process.env.COOKIE_SECURE === '1' || process.env.VERCEL) bits.push('Secure');
   res.setHeader('Set-Cookie', bits.join('; '));
 }
 
-export function createSession(userId) {
+export async function createSession(userId) {
   const token = randomToken();
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_DAYS * 86_400_000);
-  db.prepare('INSERT INTO sessions (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)')
-    .run(sha256(token), userId, expires.toISOString(), now.toISOString());
+  await run('INSERT INTO sessions (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)',
+    sha256(token), userId, expires.toISOString(), now.toISOString());
   return token;
 }
 
-export function startSession(res, userId) {
-  const token = createSession(userId);
+export async function startSession(res, userId) {
+  const token = await createSession(userId);
   setCookie(res, SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86_400 });
 }
 
-export function endSession(req, res) {
+export async function endSession(req, res) {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  if (token) await run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
   setCookie(res, SESSION_COOKIE, '', { maxAge: 0 });
 }
 
-export function sessionUser(req) {
+export async function sessionUser(req) {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   if (!token) return null;
-  return db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`)
-    .get(sha256(token), new Date().toISOString()) || null;
+  return (await get(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
+  sha256(token), new Date().toISOString())) || null;
 }
 
 export function requireRole(user, role) {
@@ -154,6 +154,8 @@ export const selfUser = (u) => u && {
   bio: u.bio,
   favoriteClub: u.favorite_club,
   social: { facebook: u.facebook, tiktok: u.tiktok, telegram: u.telegram },
+  phone: u.phone || '',
+  phoneVerified: !!u.phone_verified_at,
   createdAt: u.created_at
 };
 
@@ -169,8 +171,8 @@ export const publicUser = (u) => u && {
   createdAt: u.created_at
 };
 
-export function getPitchBookingTotal(pitchId, startHour, hours) {
-  const pitch = db.prepare('SELECT * FROM pitches WHERE id = ? AND active = 1').get(pitchId);
+export async function getPitchBookingTotal(pitchId, startHour, hours) {
+  const pitch = await get('SELECT * FROM pitches WHERE id = ? AND active = 1', pitchId);
   if (!pitch) throw new ApiError(404, 'Pitch not found.');
   if (startHour < pitch.open_hour || startHour + hours > pitch.close_hour) {
     throw new ApiError(400, `Bookings are open from ${String(pitch.open_hour).padStart(2, '0')}:00 to ${String(pitch.close_hour).padStart(2, '0')}:00.`);

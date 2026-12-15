@@ -486,7 +486,34 @@ export const km = {
   'Only the team leader can change member roles.': 'មានតែអ្នកដឹកនាំក្រុមទេដែលអាចផ្លាស់ប្តូរតួនាទីសមាជិក។',
   'You cannot delete this comment.': 'អ្នកមិនអាចលុបមតិនេះបានទេ។',
   'Please enter a valid email address.': 'សូមបញ្ចូលអ៊ីមែលត្រឹមត្រូវ។',
-  'Username may only use letters, numbers, dots, dashes and underscores.': 'ឈ្មោះអ្នកប្រើអាចប្រើអក្សរ លេខ ចំណុច សញ្ញាដាច់ និងសញ្ញាខាងក្រោមប៉ុណ្ណោះ។'
+  'Username may only use letters, numbers, dots, dashes and underscores.': 'ឈ្មោះអ្នកប្រើអាចប្រើអក្សរ លេខ ចំណុច សញ្ញាដាច់ និងសញ្ញាខាងក្រោមប៉ុណ្ណោះ។',
+
+  /* Phone OTP */
+  'or': 'ឬ',
+  'Phone number': 'លេខទូរស័ព្ទ',
+  '6-digit code': 'កូដ 6 ខ្ទង់',
+  'Send code': 'ផ្ញើកូដ',
+  'Verify code': 'ផ្ទៀងផ្ទាត់កូដ',
+  'Test code': 'កូដសាកល្បង',
+  'SMS not configured - use the test code shown.': 'SMS មិនទាន់កំណត់ - សូមប្រើកូដសាកល្បងដែលបង្ហាញ។',
+  'Code sent.': 'បានផ្ញើកូដ។',
+  'Sign in with phone': 'ចូលគណនីដោយទូរស័ព្ទ',
+  'Recover with phone': 'ស្តារគណនីដោយទូរស័ព្ទ',
+  'Phone & OTP': 'ទូរស័ព្ទ និង OTP',
+  'Verified': 'បានផ្ទៀងផ្ទាត់',
+  'Not verified': 'មិនទាន់ផ្ទៀងផ្ទាត់',
+  'No phone linked yet.': 'មិនទាន់ភ្ជាប់លេខទូរស័ព្ទ។',
+  'Change or re-verify your phone': 'ផ្លាស់ប្តូរ ឬផ្ទៀងផ្ទាត់លេខទូរស័ព្ទឡើងវិញ',
+  'Add and verify a phone number to sign in with a code.': 'បន្ថែម និងផ្ទៀងផ្ទាត់លេខទូរស័ព្ទដើម្បីចូលគណនីដោយកូដ។',
+  'Phone linked successfully.': 'បានភ្ជាប់លេខទូរស័ព្ទដោយជោគជ័យ។',
+  'Enter a phone number in international format, for example +8562012345678.': 'សូមបញ្ចូលលេខទូរស័ព្ទជាទម្រង់អន្តរជាតិ ឧទាហរណ៍ +8562012345678។',
+  'Enter the 6-digit code.': 'សូមបញ្ចូលកូដ 6 ខ្ទង់។',
+  'Request a new code first.': 'សូមស្នើសុំកូដថ្មីជាមុន។',
+  'This code has expired. Request a new one.': 'កូដនេះផុតកំណត់ហើយ។ សូមស្នើសុំកូដថ្មី។',
+  'Incorrect code.': 'កូដមិនត្រឹមត្រូវ។',
+  'Too many attempts. Request a new code.': 'ព្យាយាមច្រើនដងពេក។ សូមស្នើសុំកូដថ្មី។',
+  'This phone is not linked to an account.': 'លេខទូរស័ព្ទនេះមិនភ្ជាប់នឹងគណនីណាមួយទេ។',
+  'This phone number is already used by another account.': 'លេខទូរស័ព្ទនេះត្រូវបានប្រើដោយគណនីផ្សេងហើយ។'
 };
 
 function readLang() {

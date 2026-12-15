@@ -1,4 +1,4 @@
-import { db } from '../db.js';
+import { all, get, run } from '../db.js';
 import {
   ApiError, getPitchBookingTotal, idParam, integer, oneOf, optionalText, requireRole, route, text
 } from '../lib.js';
@@ -42,46 +42,45 @@ function pitchValues(body, existing = null) {
   };
 }
 
-function listPitches(ctx) {
+async function listPitches(ctx) {
   const staff = ctx.user && ['staff', 'admin', 'owner'].includes(ctx.user.role);
-  const all = staff && ctx.query.get('all') === '1';
-  const rows = db.prepare(`SELECT * FROM pitches ${all ? '' : 'WHERE active = 1'} ORDER BY name`).all();
+  const allPitches = staff && ctx.query.get('all') === '1';
+  const rows = await all(`SELECT * FROM pitches ${allPitches ? '' : 'WHERE active = 1'} ORDER BY name`);
   return { pitches: rows.map(pitchOut) };
 }
 
-function createPitch(ctx) {
+async function createPitch(ctx) {
   requireRole(ctx.user, 'staff');
   const v = pitchValues(ctx.body);
-  const info = db.prepare(`INSERT INTO pitches (name,kind,surface,price_per_hour_cents,open_hour,close_hour,image,active)
-    VALUES (?,?,?,?,?,?,?,?)`).run(v.name, v.kind, v.surface, v.pricePerHourCents, v.openHour, v.closeHour, v.image, v.active);
+  const pitch = await get(`INSERT INTO pitches (name,kind,surface,price_per_hour_cents,open_hour,close_hour,image,active)
+    VALUES (?,?,?,?,?,?,?,?) RETURNING *`, v.name, v.kind, v.surface, v.pricePerHourCents, v.openHour, v.closeHour, v.image, v.active);
   ctx.status = 201;
-  return { pitch: pitchOut(db.prepare('SELECT * FROM pitches WHERE id = ?').get(Number(info.lastInsertRowid))) };
+  return { pitch: pitchOut(pitch) };
 }
 
-function updatePitch(ctx) {
+async function updatePitch(ctx) {
   requireRole(ctx.user, 'staff');
-  const p = db.prepare('SELECT * FROM pitches WHERE id = ?').get(idParam(ctx.params.id));
+  const p = await get('SELECT * FROM pitches WHERE id = ?', idParam(ctx.params.id));
   if (!p) throw new ApiError(404, 'Pitch not found.');
   const v = pitchValues(ctx.body, p);
-  db.prepare(`UPDATE pitches SET name=?, kind=?, surface=?, price_per_hour_cents=?, open_hour=?, close_hour=?, image=?, active=? WHERE id=?`)
-    .run(v.name, v.kind, v.surface, v.pricePerHourCents, v.openHour, v.closeHour, v.image, v.active, p.id);
-  return { pitch: pitchOut(db.prepare('SELECT * FROM pitches WHERE id = ?').get(p.id)) };
+  const pitch = await get(`UPDATE pitches SET name=?, kind=?, surface=?, price_per_hour_cents=?, open_hour=?, close_hour=?, image=?, active=? WHERE id=? RETURNING *`,
+    v.name, v.kind, v.surface, v.pricePerHourCents, v.openHour, v.closeHour, v.image, v.active, p.id);
+  return { pitch: pitchOut(pitch) };
 }
 
-function deletePitch(ctx) {
+async function deletePitch(ctx) {
   requireRole(ctx.user, 'staff');
-  const p = db.prepare('SELECT * FROM pitches WHERE id = ?').get(idParam(ctx.params.id));
+  const p = await get('SELECT * FROM pitches WHERE id = ?', idParam(ctx.params.id));
   if (!p) throw new ApiError(404, 'Pitch not found.');
-  db.prepare('UPDATE pitches SET active = 0 WHERE id = ?').run(p.id);
+  await run('UPDATE pitches SET active = 0 WHERE id = ?', p.id);
   return { ok: true };
 }
 
-function pitchSlots(ctx) {
-  const pitch = db.prepare('SELECT * FROM pitches WHERE id = ? AND active = 1').get(idParam(ctx.params.id));
+async function pitchSlots(ctx) {
+  const pitch = await get('SELECT * FROM pitches WHERE id = ? AND active = 1', idParam(ctx.params.id));
   if (!pitch) throw new ApiError(404, 'Pitch not found.');
   const date = bookingDate(ctx.query.get('date') || new Date().toISOString().slice(0, 10));
-  const booked = db.prepare(`SELECT start_hour, hours FROM bookings WHERE pitch_id = ? AND date = ? AND status != 'cancelled'`)
-    .all(pitch.id, date);
+  const booked = await all("SELECT start_hour, hours FROM bookings WHERE pitch_id = ? AND date = ? AND status != 'cancelled'", pitch.id, date);
   const slots = [];
   for (let hour = pitch.open_hour; hour < pitch.close_hour; hour++) {
     const available = !booked.some((b) => b.start_hour < hour + 1 && b.start_hour + b.hours > hour);
@@ -95,54 +94,54 @@ function pitchSlots(ctx) {
   return { date, pitch: pitchOut(pitch), slots };
 }
 
-function createBooking(ctx) {
+async function createBooking(ctx) {
   const pitchId = integer(ctx.body.pitchId, 'Pitch', { min: 1 });
   const date = bookingDate(ctx.body.date);
   const startHour = integer(ctx.body.startHour, 'Start hour', { min: 0, max: 23 });
   const hours = integer(ctx.body.hours ?? 1, 'Hours', { min: 1, max: 4 });
   const note = optionalText(ctx.body.note, 'Note', { max: 300 });
-  const { pitch, total } = getPitchBookingTotal(pitchId, startHour, hours);
+  const { pitch, total } = await getPitchBookingTotal(pitchId, startHour, hours);
 
-  const conflict = db.prepare(`SELECT 1 FROM bookings WHERE pitch_id = ? AND date = ? AND status != 'cancelled'
-    AND start_hour < ? AND start_hour + hours > ?`).get(pitch.id, date, startHour + hours, startHour);
+  const conflict = await get(`SELECT 1 FROM bookings WHERE pitch_id = ? AND date = ? AND status != 'cancelled'
+    AND start_hour < ? AND start_hour + hours > ?`, pitch.id, date, startHour + hours, startHour);
   if (conflict) throw new ApiError(409, 'That time is already booked. Please pick another slot.');
 
-  const info = db.prepare(`INSERT INTO bookings (pitch_id,user_id,date,start_hour,hours,total_cents,status,note,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?)`).run(pitch.id, ctx.user.id, date, startHour, hours, total, 'pending', note, new Date().toISOString());
+  const booking = await get(`INSERT INTO bookings (pitch_id,user_id,date,start_hour,hours,total_cents,status,note,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?) RETURNING *`, pitch.id, ctx.user.id, date, startHour, hours, total, 'pending', note, new Date().toISOString());
   ctx.status = 201;
-  const row = db.prepare(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
-    JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.id = ?`).get(Number(info.lastInsertRowid));
+  const row = await get(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
+    JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.id = ?`, booking.id);
   return { booking: bookingOut(row) };
 }
 
-function listBookings(ctx) {
+async function listBookings(ctx) {
   const staff = ['staff', 'admin', 'owner'].includes(ctx.user.role);
-  const all = staff && ctx.query.get('all') === '1';
-  const rows = all
-    ? db.prepare(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
-        JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id ORDER BY b.date DESC, b.start_hour DESC LIMIT 300`).all()
-    : db.prepare(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
-        JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.user_id = ? ORDER BY b.date DESC, b.start_hour DESC`).all(ctx.user.id);
+  const allBookings = staff && ctx.query.get('all') === '1';
+  const rows = allBookings
+    ? await all(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
+        JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id ORDER BY b.date DESC, b.start_hour DESC LIMIT 300`)
+    : await all(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
+        JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.user_id = ? ORDER BY b.date DESC, b.start_hour DESC`, ctx.user.id);
   return { bookings: rows.map(bookingOut) };
 }
 
-function updateBooking(ctx) {
-  const b = db.prepare('SELECT * FROM bookings WHERE id = ?').get(idParam(ctx.params.id));
+async function updateBooking(ctx) {
+  const b = await get('SELECT * FROM bookings WHERE id = ?', idParam(ctx.params.id));
   if (!b) throw new ApiError(404, 'Booking not found.');
   const staff = ['staff', 'admin', 'owner'].includes(ctx.user.role);
   const status = oneOf(ctx.body.status, 'Status', ['pending', 'confirmed', 'cancelled', 'completed']);
 
   if (staff) {
     if (b.status === 'cancelled' && status !== 'cancelled') throw new ApiError(400, 'Cancelled bookings cannot be reopened.');
-    db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run(status, b.id);
+    await run('UPDATE bookings SET status = ? WHERE id = ?', status, b.id);
   } else {
     if (b.user_id !== ctx.user.id) throw new ApiError(403, 'You cannot change this booking.');
     if (status !== 'cancelled') throw new ApiError(403, 'You can only cancel your own booking.');
     if (b.status === 'completed') throw new ApiError(400, 'Completed bookings cannot be cancelled.');
-    db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(b.id);
+    await run("UPDATE bookings SET status = 'cancelled' WHERE id = ?", b.id);
   }
-  const row = db.prepare(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
-    JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.id = ?`).get(b.id);
+  const row = await get(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
+    JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.id = ?`, b.id);
   return { booking: bookingOut(row) };
 }
 

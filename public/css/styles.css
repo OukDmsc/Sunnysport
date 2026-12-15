@@ -186,6 +186,14 @@ h3 { font-size: 1.05rem; }
 .notice { background: var(--sun-soft); border: 1px solid #f1d48a; border-radius: 12px; padding: .9rem; font-size: .9rem; }
 .notice p { margin: .35rem 0; }
 .auth-footer { margin-top: 1rem; }
+.auth-divider { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .8rem; margin: .75rem 0; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.otp-widget { background: var(--cream); border: 1px dashed var(--line); border-radius: 14px; padding: 1rem; }
+.otp-widget h3 { margin: 0; }
+.otp-phone-row { display: flex; gap: .5rem; align-items: center; }
+.otp-phone-row input { flex: 1; }
+.otp-verify { display: flex; flex-direction: column; gap: .6rem; }
+.otp-verify input { width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: .65rem .8rem; }
 
 /* Auth */
 .auth-layout { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 2rem; max-width: 980px; margin: 2rem auto; align-items: stretch; }

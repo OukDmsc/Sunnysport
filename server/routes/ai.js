@@ -1,10 +1,10 @@
-import { db } from '../db.js';
+import { all } from '../db.js';
 import { rateLimit, route, text } from '../lib.js';
 
-function clubFacts() {
-  const pitches = db.prepare('SELECT name, kind, price_per_hour_cents, open_hour, close_hour FROM pitches WHERE active = 1 ORDER BY name').all();
-  const products = db.prepare('SELECT name, price_cents FROM products WHERE active = 1 ORDER BY price_cents LIMIT 6').all();
-  const teams = db.prepare('SELECT name, city FROM teams ORDER BY name LIMIT 6').all();
+async function clubFacts() {
+  const pitches = await all('SELECT name, kind, price_per_hour_cents, open_hour, close_hour FROM pitches WHERE active = 1 ORDER BY name');
+  const products = await all('SELECT name, price_cents FROM products WHERE active = 1 ORDER BY price_cents LIMIT 6');
+  const teams = await all('SELECT name, city FROM teams ORDER BY name LIMIT 6');
   return {
     pitches: pitches.map((p) => `${p.name} (${p.kind}, ${(p.price_per_hour_cents / 100).toFixed(2)}/hour, ${String(p.open_hour).padStart(2, '0')}:00-${String(p.close_hour).padStart(2, '0')}:00)`),
     products: products.map((p) => `${p.name} (${(p.price_cents / 100).toFixed(2)})`),
@@ -12,9 +12,9 @@ function clubFacts() {
   };
 }
 
-function localReply(message, lang = 'en') {
+async function localReply(message, lang = 'en') {
   const m = message.toLowerCase();
-  const facts = clubFacts();
+  const facts = await clubFacts();
   const pitchText = facts.pitches.length ? facts.pitches.join('; ') : (lang === 'km' ? 'ទីលានរបស់យើង' : 'our pitches');
   const productText = facts.products.length ? facts.products.join(', ') : (lang === 'km' ? 'សម្លៀកបំពាក់ និងឧបករណ៍កីឡា' : 'club gear and equipment');
   const teamText = facts.teams.length ? facts.teams.join('; ') : '';
@@ -85,7 +85,7 @@ async function llmReply(message, lang = 'en') {
   if (!key) return null;
   const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
   const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
-  const facts = clubFacts();
+  const facts = await clubFacts();
   const system = `You are Sunny AI, a friendly helper for Sunny Sport Club, a football club with a shop, stadium booking and fan community.
 Keep answers short (2-5 sentences), practical and in the user's language when possible.${lang === 'km' ? ' The user prefers Khmer, so answer in Khmer.' : ''}
 Club facts: pitches: ${facts.pitches.join('; ') || 'none yet'}. Shop: ${facts.products.join(', ') || 'club gear'}. Teams: ${facts.teams.join('; ') || 'none yet'}.
@@ -116,7 +116,7 @@ async function chat(ctx) {
   const lang = ctx.body.lang === 'km' ? 'km' : 'en';
   const llm = await llmReply(message, lang);
   return {
-    reply: llm || localReply(message, lang),
+    reply: llm || await localReply(message, lang),
     source: llm ? 'llm' : 'local',
     suggestions: lang === 'km'
       ? ['តើខ្ញុំកក់ទីលានដោយរបៀបណា?', 'ហាងមានអ្វីខ្លះ?', 'ក្រុមដំណើរការដោយរបៀបណា?', 'ខ្ញុំភ្លេចពាក្យសម្ងាត់']

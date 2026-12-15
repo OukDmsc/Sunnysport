@@ -1,17 +1,15 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 
-const dir = await mkdtemp(path.join(os.tmpdir(), 'sunny-test-'));
-process.env.DB_PATH = path.join(dir, 'test.db');
-process.env.DISABLE_RATE_LIMIT = '1';
 process.env.NODE_ENV = 'test';
+process.env.DISABLE_RATE_LIMIT = '1';
 delete process.env.OPENAI_API_KEY;
+delete process.env.INFOBIP_API_KEY;
+if (!process.env.TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL is required. Add it to .env.local (see README).');
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 
 const { startServer } = await import('../server/index.js');
-const { db } = await import('../server/db.js');
+const { pool, query } = await import('../server/db.js');
 
 let server;
 let base;
@@ -39,15 +37,17 @@ async function login(session, emailOrUsername, password) {
 }
 
 before(async () => {
+  // Run against a disposable schema in the dedicated test database.
+  await query('DROP SCHEMA IF EXISTS public CASCADE');
+  await query('CREATE SCHEMA public');
   server = startServer(0);
   await new Promise((resolve) => server.on('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
 
 after(async () => {
-  await new Promise((resolve) => server.close(resolve));
-  db.close();
-  await rm(dir, { recursive: true, force: true });
+  if (server) await new Promise((resolve) => server.close(resolve));
+  await pool.end();
 });
 
 test('health, config and seeded content are available', async () => {
@@ -263,6 +263,48 @@ test('password recovery creates a token and resets the password', async () => {
     method: 'POST', body: { token: forgot.data.resetToken, password: 'Another123!' }
   });
   assert.equal(reuse.status, 400);
+});
+
+test('OTP: verify a phone, sign in with it and recover the password', async () => {
+  const username = `otp${Date.now()}`;
+  const phone = `+85620${String(Date.now()).slice(-7)}`;
+  const reg = await api('/api/auth/register', {
+    method: 'POST',
+    body: { username, email: `${username}@example.com`, password: 'OtpPassword1!' },
+    session: 'otp'
+  });
+  assert.equal(reg.status, 201, JSON.stringify(reg.data));
+
+  const request = await api('/api/auth/phone/request', { method: 'POST', body: { phone }, session: 'otp' });
+  assert.equal(request.status, 200, JSON.stringify(request.data));
+  assert.match(request.data.devCode, /^\d{6}$/);
+
+  const verify = await api('/api/auth/phone/verify', {
+    method: 'POST', body: { phone, code: request.data.devCode }, session: 'otp'
+  });
+  assert.equal(verify.status, 200, JSON.stringify(verify.data));
+  assert.equal(verify.data.user.phoneVerified, true);
+
+  const loginRequest = await api('/api/auth/otp/request', { method: 'POST', body: { phone, purpose: 'login' } });
+  assert.equal(loginRequest.status, 200);
+  const loginVerify = await api('/api/auth/otp/verify', {
+    method: 'POST', body: { phone, code: loginRequest.data.devCode, purpose: 'login' }, session: 'otp-login'
+  });
+  assert.equal(loginVerify.status, 200, JSON.stringify(loginVerify.data));
+  assert.equal(loginVerify.data.user.username, username);
+
+  const recoverRequest = await api('/api/auth/otp/request', { method: 'POST', body: { phone, purpose: 'recovery' } });
+  const recoverVerify = await api('/api/auth/otp/verify', {
+    method: 'POST',
+    body: { phone, code: recoverRequest.data.devCode, purpose: 'recovery', newPassword: 'NewOtpPassword1!' }
+  });
+  assert.equal(recoverVerify.status, 200, JSON.stringify(recoverVerify.data));
+
+  const login = await api('/api/auth/login', { method: 'POST', body: { emailOrUsername: username, password: 'NewOtpPassword1!' } });
+  assert.equal(login.status, 200);
+
+  const wrong = await api('/api/auth/otp/verify', { method: 'POST', body: { phone, code: '000000', purpose: 'login' } });
+  assert.equal(wrong.status, 400);
 });
 
 test('roles: staff cannot list users, admin can, owner can change roles', async () => {

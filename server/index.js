@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { routes } from './routes/index.js';
 import { ApiError, matchRoute, rateLimit, ROLE_RANK, sessionUser } from './lib.js';
+import { ready } from './db.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -55,6 +56,7 @@ function readBody(req) {
 }
 
 async function handleApi(req, res, url) {
+  await ready();
   const parts = url.pathname.split('/').filter(Boolean);
   const match = matchRoute(routes, req.method, parts);
   if (!match) throw new ApiError(404, 'API endpoint not found.');
@@ -71,7 +73,7 @@ async function handleApi(req, res, url) {
 
   const ip = req.socket.remoteAddress || 'unknown';
   rateLimit(`api:${ip}`, 600, 60_000);
-  const user = sessionUser(req);
+  const user = await sessionUser(req);
   const need = match.route.auth;
   if (need) {
     if (!user) throw new ApiError(401, 'Please sign in first.');
@@ -123,7 +125,7 @@ async function serveStatic(req, res, url) {
   }
 }
 
-async function handle(req, res) {
+export async function handle(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');

@@ -4,6 +4,7 @@ import {
   confirmDialog, navigate, productCard, playerCard, teamCard, isStaff, isAdmin, fmtDate
 } from './core.js';
 import { getLang, setLang, nextLang, t } from './i18n.js';
+import { otpWidget } from './otp.js';
 import { shopView, productView, cartView, ordersView } from './shop.js';
 import { stadiumView } from './stadium.js';
 import { playersView, playerView, teamsView, teamView } from './community.js';
@@ -300,7 +301,21 @@ function loginView() {
       submit.textContent = 'Sign in';
     }
   });
-  return authShell('Welcome back', 'Sign in to your Sunny account.', form,
+  return authShell('Welcome back', 'Sign in to your Sunny account.',
+    frag(
+      form,
+      h('div', { class: 'auth-divider' }, h('span', {}, 'or')),
+      otpWidget({
+        purpose: 'login',
+        title: 'Sign in with phone',
+        onVerified: async (data) => {
+          state.me = data.user;
+          await refreshCart();
+          toast(t('Welcome back, {name}!', { name: data.user.displayName }), 'success');
+          navigate('/');
+        }
+      })
+    ),
     frag('New here? ', h('a', { class: 'text-link', href: '#/register' }, 'Create an account'),
       ' · ', h('a', { class: 'text-link', href: '#/forgot' }, 'Forgot password?')));
 }
@@ -379,7 +394,20 @@ function forgotView() {
       submit.disabled = false;
     }
   });
-  return authShell('Recover account', 'We will create a link so you can set a new password.', form,
+  return authShell('Recover account', 'We will create a link so you can set a new password.',
+    frag(
+      form,
+      h('div', { class: 'auth-divider' }, h('span', {}, 'or')),
+      otpWidget({
+        purpose: 'recovery',
+        withPassword: true,
+        title: 'Recover with phone',
+        onVerified: () => {
+          toast(t('Password updated. Please sign in.'), 'success');
+          navigate('/login');
+        }
+      })
+    ),
     frag('Remembered it? ', h('a', { class: 'text-link', href: '#/login' }, 'Back to sign in')));
 }
 
