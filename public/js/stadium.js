@@ -36,7 +36,7 @@ export async function stadiumView() {
       h('div', { class: 'selected-media' }, selected.image || '🏟️'),
       h('div', {},
         h('div', { class: 'row wrap' }, h('h2', {}, selected.name), h('span', { class: 'badge' }, selected.kind)),
-        h('p', { class: 'muted' }, `${selected.surface} · ${hourLabel(selected.openHour)} - ${hourLabel(selected.closeHour)} · ${t('{price} / hour', { price: money(selected.pricePerHourCents) })}`)
+        h('p', { class: 'muted' }, `${selected.surface} · ${hourLabel(selected.openHour)} - ${hourLabel(selected.closeHour)} · ${t('From {price} / hour', { price: money(selected.fromPriceCents) })}`)
       )
     );
   }
@@ -68,11 +68,11 @@ export async function stadiumView() {
     formModal({
       title: `${pitch.name} · ${fmtDate(`${date}T00:00:00`)} · ${hourLabel(slot.hour)}`,
       submitLabel: 'Request booking',
-      note: `Starts at ${hourLabel(slot.hour)}. ${money(pitch.pricePerHourCents)} per hour. Staff confirm your booking at the club.`,
+      note: t('Weekly rates apply: weekdays $10 until 17:00 and $15 after; weekends $15 until 17:00 and $20 after. Staff confirm your booking at the club.'),
       fields: [
         {
           name: 'hours', label: 'How many hours?', type: 'select', value: '1',
-          options: Array.from({ length: Math.min(4, pitch.closeHour - slot.hour) }, (_, i) => [String(i + 1), `${i + 1} hour${i ? 's' : ''} · ${money((i + 1) * pitch.pricePerHourCents)}`])
+          options: Array.from({ length: Math.min(4, pitch.closeHour - slot.hour) }, (_, i) => [String(i + 1), t('{count} hour(s)', { count: i + 1 })])
         },
         { name: 'note', label: 'Note (optional)', placeholder: 'Team name, match or training…' }
       ],
@@ -143,6 +143,10 @@ export async function stadiumView() {
       selectedBox,
       h('div', { class: 'booking-date' },
         h('label', { class: 'field inline' }, h('span', {}, 'Date'), dateInput)
+      ),
+      h('div', { class: 'info-card' },
+        h('strong', {}, 'Court rates'),
+        h('p', { class: 'muted small' }, 'Open 08:00-21:00. Weekdays: $10 until 17:00, $15 after. Weekends: $15 until 17:00, $20 after.')
       ),
       h('div', { class: 'slot-legend' },
         h('span', {}, h('i', { class: 'dot free' }), 'Available'),

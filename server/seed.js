@@ -42,28 +42,13 @@ export async function seed() {
   }
 
   const pitches = [
-    ['Sunny Arena', '11v11', 'Natural grass', 12000, 6, 23, '🏟️'],
-    ['Sunny Court 7', '7v7', 'Artificial turf', 7000, 6, 23, '🥅'],
-    ['Sunny Futsal', 'Futsal', 'Indoor court', 5000, 8, 22, '⚽']
+    ['Sunny Arena', '11v11', 'Natural grass', 1000, 8, 21, '🏟️'],
+    ['Sunny Court 7', '7v7', 'Artificial turf', 1000, 8, 21, '🥅'],
+    ['Sunny Futsal', 'Futsal', 'Indoor court', 1000, 8, 21, '⚽']
   ];
   for (const p of pitches) {
     await run(`INSERT INTO pitches (name,kind,surface,price_per_hour_cents,open_hour,close_hour,image)
       VALUES (?,?,?,?,?,?,?)`, ...p);
-  }
-
-  const players = [
-    ['Aloun Phommachanh', 'Sunny FC', 'Forward', 'Laos', 9, '⚡', 'Fast striker known for sharp runs behind the defence.'],
-    ['Miguel Santos', 'Mekong United', 'Midfielder', 'Brazil', 8, '🎯', 'Playmaker with a great range of passing.'],
-    ['Kenji Watanabe', 'Vientiane Warriors', 'Goalkeeper', 'Japan', 1, '🧤', 'Calm keeper and a specialist at penalties.'],
-    ['Somsak Chaiyawan', 'Lanna City', 'Defender', 'Thailand', 4, '🛡️', 'Strong centre-back who leads by example.'],
-    ['Daniel Okoro', 'Sunny FC', 'Winger', 'Nigeria', 11, '💨', 'Tricky winger who loves to take on full-backs.'],
-    ['Phoutthasone K.', 'Mekong United', 'Defender', 'Laos', 5, '🧱', 'Reads the game well and never shies from a tackle.'],
-    ['Arif Rahman', 'Vientiane Warriors', 'Forward', 'Malaysia', 10, '🔥', 'Creative forward with an eye for goal.'],
-    ['Lucas Ferreira', 'Lanna City', 'Midfielder', 'Brazil', 6, '🎩', 'Box-to-box midfielder with endless energy.']
-  ];
-  for (const p of players) {
-    await run(`INSERT INTO players (name,club,position,nationality,number,photo,bio,created_at)
-      VALUES (?,?,?,?,?,?,?,?)`, ...p, now);
   }
 
   const addTeam = async (name, description, city, logo, createdBy) => {
@@ -81,10 +66,4 @@ export async function seed() {
   const t2 = await addTeam('Mekong Dolphins', 'Competitive 7-a-side team. New players welcome.', 'Vientiane', '🐬', ownerId);
   await addMember(t2, ownerId, 'leader');
   await addMember(t2, adminId, 'coach');
-
-  await run('INSERT INTO comments (player_id,user_id,body,created_at) VALUES (?,?,?,?)', 1, fanId, 'What a season! Keep it up ⚡', now);
-  await run('INSERT INTO comments (player_id,user_id,body,created_at) VALUES (?,?,?,?)', 2, ownerId, 'Best midfielder in the league right now.', now);
-  await run('INSERT INTO reactions (player_id,user_id,type,created_at) VALUES (?,?,?,?)', 1, fanId, 'fire', now);
-  await run('INSERT INTO reactions (player_id,user_id,type,created_at) VALUES (?,?,?,?)', 1, adminId, 'love', now);
-  await run('INSERT INTO reactions (player_id,user_id,type,created_at) VALUES (?,?,?,?)', 2, ownerId, 'like', now);
 }

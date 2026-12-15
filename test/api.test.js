@@ -64,9 +64,20 @@ test('health, config and seeded content are available', async () => {
   const pitches = await api('/api/pitches');
   assert.ok(pitches.data.pitches.length >= 3);
   const players = await api('/api/players');
-  assert.ok(players.data.players.length >= 8);
+  assert.ok(Array.isArray(players.data.players));
   const teams = await api('/api/teams');
   assert.ok(teams.data.teams.length >= 2);
+});
+
+test('court pricing follows the weekday/weekend schedule', async () => {
+  const { priceForHour, bookingTotal } = await import('../server/pricing.js');
+  assert.equal(priceForHour('2026-12-21', 9), 1000);  // Monday daytime
+  assert.equal(priceForHour('2026-12-21', 18), 1500); // Monday evening
+  assert.equal(priceForHour('2026-12-19', 9), 1500);  // Saturday daytime
+  assert.equal(priceForHour('2026-12-19', 18), 2000); // Saturday evening
+  assert.equal(priceForHour('2026-12-21', 7), null);
+  assert.equal(priceForHour('2026-12-21', 21), null);
+  assert.equal(bookingTotal('2026-12-21', 16, 2), 1000 + 1500);
 });
 
 test('register, session, profile update and logout', async () => {
@@ -157,6 +168,8 @@ test('stadium: slots, booking, conflict detection and cancellation', async () =>
   const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   const slots = await api(`/api/pitches/${pitch.id}/slots?date=${date}`);
   assert.equal(slots.status, 200);
+  const { priceForHour } = await import('../server/pricing.js');
+  for (const slot of slots.data.slots) assert.equal(slot.priceCents, priceForHour(date, slot.hour));
   const free = slots.data.slots.find((s) => s.available);
   assert.ok(free);
 
@@ -167,6 +180,7 @@ test('stadium: slots, booking, conflict detection and cancellation', async () =>
   });
   assert.equal(booked.status, 201, JSON.stringify(booked.data));
   assert.equal(booked.data.booking.status, 'pending');
+  assert.equal(booked.data.booking.totalCents, free.priceCents);
 
   const conflict = await api('/api/bookings', {
     method: 'POST',
@@ -186,8 +200,13 @@ test('stadium: slots, booking, conflict detection and cancellation', async () =>
 });
 
 test('community: reactions, comments and teams with coach and leader', async () => {
-  const players = await api('/api/players', { session: 'fan' });
-  const player = players.data.players.find((p) => !p.myReaction) || players.data.players[0];
+  const createdPlayer = await api('/api/players', {
+    method: 'POST',
+    body: { name: `Test Player ${Date.now()}`, club: 'Test FC', position: 'Forward', number: 7 },
+    session: 'staff'
+  });
+  assert.equal(createdPlayer.status, 201, JSON.stringify(createdPlayer.data));
+  const player = createdPlayer.data.player;
 
   const react = await api(`/api/players/${player.id}/reactions`, {
     method: 'POST', body: { type: 'fire' }, session: 'fan'
@@ -202,14 +221,30 @@ test('community: reactions, comments and teams with coach and leader', async () 
   const detail = await api(`/api/players/${player.id}`);
   assert.ok(detail.data.comments.some((c) => c.id === comment.data.comment.id));
 
-  const created = await api('/api/teams', {
+  const teamName = `Test Team ${Date.now()}`;
+  const denied = await api('/api/teams', {
+    method: 'POST', body: { name: teamName, description: 'Test squad', city: 'Vientiane' }, session: 'fan'
+  });
+  assert.equal(denied.status, 403);
+
+  const request = await api('/api/team-requests', {
     method: 'POST',
-    body: { name: `Test Team ${Date.now()}`, description: 'Test squad', city: 'Vientiane' },
+    body: { name: teamName, description: 'Test squad', city: 'Vientiane' },
     session: 'fan'
   });
-  assert.equal(created.status, 201, JSON.stringify(created.data));
-  assert.equal(created.data.myRole, 'leader');
-  const teamId = created.data.team.id;
+  assert.equal(request.status, 201, JSON.stringify(request.data));
+
+  const requests = await api('/api/team-requests?all=1', { session: 'staff' });
+  assert.ok(requests.data.requests.some((r) => r.id === request.data.request.id));
+
+  const approved = await api(`/api/team-requests/${request.data.request.id}`, {
+    method: 'PATCH', body: { status: 'approved' }, session: 'staff'
+  });
+  assert.equal(approved.status, 200, JSON.stringify(approved.data));
+  const teamId = approved.data.teamId;
+  assert.ok(teamId);
+  const approvedTeam = await api(`/api/teams/${teamId}`, { session: 'fan' });
+  assert.equal(approvedTeam.data.myRole, 'leader');
 
   const joined = await api(`/api/teams/${teamId}/join`, { method: 'POST', session: 'staff' });
   assert.equal(joined.status, 200);
@@ -222,10 +257,10 @@ test('community: reactions, comments and teams with coach and leader', async () 
   assert.equal(promoted.status, 200);
   assert.equal(promoted.data.team.coachName, 'Kai Staff');
 
-  const denied = await api(`/api/teams/${teamId}/members/${staffId}`, {
+  const roleDenied = await api(`/api/teams/${teamId}/members/${staffId}`, {
     method: 'PATCH', body: { role: 'leader' }, session: 'staff'
   });
-  assert.equal(denied.status, 403);
+  assert.equal(roleDenied.status, 403);
 
   const transfer = await api(`/api/teams/${teamId}/members/${staffId}`, {
     method: 'PATCH', body: { role: 'leader' }, session: 'fan'

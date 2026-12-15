@@ -4,6 +4,7 @@ import {
   confirmDialog, navigate, productCard, playerCard, teamCard, isStaff, isAdmin, fmtDate
 } from './core.js';
 import { getLang, setLang, nextLang, t } from './i18n.js';
+import { initTheme } from './theme.js';
 import { otpWidget } from './otp.js';
 import { shopView, productView, cartView, ordersView } from './shop.js';
 import { stadiumView } from './stadium.js';
@@ -46,7 +47,7 @@ function renderHeader() {
   header.replaceChildren(
     h('div', { class: 'header-inner' },
       h('a', { class: 'brand', href: '#/' },
-        h('img', { src: '/icons/icon.svg', alt: '', class: 'brand-mark' }),
+        h('img', { src: '/icons/logo.svg', alt: '', class: 'brand-mark' }),
         h('span', {}, 'Sunny ', h('b', {}, 'Sport'), ' Club')
       ),
       h('nav', { class: 'desktop-nav', 'aria-label': 'Main' },
@@ -98,10 +99,26 @@ function renderBottomNav() {
 }
 
 function renderFooter() {
+  const groups = [
+    ['Telegram', [
+      ['@sao_makara168', 'https://t.me/sao_makara168'],
+      ['@Oukdomm7', 'https://t.me/Oukdomm7'],
+      ['016 212 268', 'tel:016212268'],
+      ['096 685 3140', 'tel:0966853140']
+    ]],
+    ['Facebook', [
+      ['Page 1', 'https://www.facebook.com/share/1AE11dg8JP/'],
+      ['Page 2', 'https://www.facebook.com/share/1CWx9UajFf/'],
+      ['Page 3', 'https://www.facebook.com/share/1FjDYJYyW9/']
+    ]],
+    ['TikTok', [
+      ['@sunnysportclub', 'https://www.tiktok.com/@sunnysportclub?_r=1&_t=ZS-9CF6lz4MBca']
+    ]]
+  ];
   document.getElementById('site-footer').replaceChildren(
     h('div', { class: 'footer-inner' },
       h('div', { class: 'footer-brand' },
-        h('strong', {}, '☀ Sunny Sport Club'),
+        h('strong', {}, 'Sunny Sport Club'),
         h('p', { class: 'muted small' }, 'Play. Cheer. Belong. Vientiane, Laos.')
       ),
       h('nav', { class: 'footer-links', 'aria-label': 'Footer' },
@@ -110,19 +127,21 @@ function renderFooter() {
         h('a', { href: '#/players' }, 'Players'),
         h('a', { href: '#/teams' }, 'Teams')
       ),
-      h('div', { class: 'social-row' },
-        socialLink('Facebook', 'https://www.facebook.com/', 'f'),
-        socialLink('TikTok', 'https://www.tiktok.com/', '♪'),
-        socialLink('Telegram', 'https://t.me/', '✈')
+      h('div', { class: 'footer-social' },
+        h('h3', {}, 'Follow & contact'),
+        h('div', { class: 'social-groups' }, ...groups.map(([label, links]) =>
+          h('div', { class: 'social-group' },
+            h('strong', {}, label),
+            h('div', { class: 'social-links' }, ...links.map(([text, href]) =>
+              h('a', { href, ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) }, text)
+            ))
+          )
+        ))
       )
     ),
     h('p', { class: 'footer-copy muted small' }, t('© {year} Sunny Sport Club. Built with ☀ in Laos.', { year: new Date().getFullYear() }))
   );
 }
-
-const socialLink = (label, href, glyph) => h('a', {
-  class: 'social-link', href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': label, title: label
-}, glyph);
 
 function renderChrome() {
   renderHeader();
@@ -460,6 +479,7 @@ function notFoundView() {
 /* --------------------------------- Boot ------------------------------- */
 
 async function boot() {
+  initTheme();
   const applyStaticTranslations = () => {
     const skip = document.querySelector('.skip-link');
     if (skip) skip.textContent = t('Skip to content');

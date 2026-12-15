@@ -516,7 +516,57 @@ export const km = {
   'This phone number is already used by another account.': 'លេខទូរស័ព្ទនេះត្រូវបានប្រើដោយគណនីផ្សេងហើយ។',
   'If you do not receive the SMS, contact the club to configure Infobip.': 'ប្រសិនបើអ្នកមិនទទួលបាន SMS សូមទាក់ទងក្លឹបដើម្បីកំណត់ Infobip។',
   'Please sign in to book a pitch.': 'សូមចូលគណនីដើម្បីកក់ទីលាន។',
-  'Please sign in to react to players.': 'សូមចូលគណនីដើម្បីផ្តល់ប្រតិកម្មលើអ្នកលេង។'
+  'Please sign in to react to players.': 'សូមចូលគណនីដើម្បីផ្តល់ប្រតិកម្មលើអ្នកលេង។',
+
+  /* Court pricing */
+  'From {price} / hour': 'ចាប់ពី {price} / ម៉ោង',
+  '{count} hour(s)': '{count} ម៉ោង',
+  'Weekly rates apply: weekdays $10 until 17:00 and $15 after; weekends $15 until 17:00 and $20 after. Staff confirm your booking at the club.': 'អត្រាប្រចាំសប្តាហ៍៖ ថ្ងៃធ្វើការ $10 រហូតដល់ 17:00 និង $15 ក្រោយមក; ចុងសប្តាហ៍ $15 រហូតដល់ 17:00 និង $20 ក្រោយមក។ បុគ្គលិកនឹងបញ្ជាក់ការកក់របស់អ្នក។',
+  'Court rates': 'អត្រាទីលាន',
+  'Open 08:00-21:00. Weekdays: $10 until 17:00, $15 after. Weekends: $15 until 17:00, $20 after.': 'បើក 08:00-21:00។ ថ្ងៃធ្វើការ៖ $10 រហូតដល់ 17:00, $15 ក្រោយមក។ ចុងសប្តាហ៍៖ $15 រហូតដល់ 17:00, $20 ក្រោយមក។',
+  'Weekday': 'ថ្ងៃធ្វើការ',
+  'Weekend': 'ចុងសប្តាហ៍',
+
+  /* Team requests */
+  'Request a team': 'ស្នើសុំក្រុម',
+  'Request team': 'ស្នើសុំក្រុម',
+  'Send request': 'ផ្ញើសំណើ',
+  'Owner, admin or staff will review your request. If approved, the team is created and you become its leader.': 'ម្ចាស់ អ្នកគ្រប់គ្រង ឬបុគ្គលិកនឹងពិនិត្យសំណើរបស់អ្នក។ ប្រសិនបើអនុម័ត ក្រុមនឹងត្រូវបង្កើត ហើយអ្នកក្លាយជាអ្នកដឹកនាំ។',
+  'Team request sent': 'បានផ្ញើសំណើក្រុម',
+  'Cancel request': 'បោះបង់សំណើ',
+  'Request cancelled': 'បានបោះបង់សំណើ',
+  'My team requests': 'សំណើក្រុមរបស់ខ្ញុំ',
+  'Team requests': 'សំណើក្រុម',
+  '📝 Team requests': '📝 សំណើក្រុម',
+  'Approve': 'អនុម័ត',
+  'Reject': 'បដិសេធ',
+  'Approve team': 'អនុម័តក្រុម',
+  'Reject request': 'បដិសេធសំណើ',
+  'Reason (optional)': 'ហេតុផល (មិនចាំបាច់)',
+  'Requester': 'អ្នកស្នើសុំ',
+  'Requested': 'បានស្នើ',
+  'No team requests': 'មិនមានសំណើក្រុម',
+  'Requests from members will appear here.': 'សំណើពីសមាជិកនឹងបង្ហាញនៅទីនេះ។',
+  'approved': 'បានអនុម័ត',
+  'rejected': 'បានបដិសេធ',
+  'Team created': 'បានបង្កើតក្រុម',
+  'Request rejected': 'បានបដិសេធសំណើ',
+  'You already have a pending team request.': 'អ្នកមានសំណើក្រុមកំពុងរង់ចាំរួចហើយ។',
+  'Team request not found.': 'រកមិនឃើញសំណើក្រុម។',
+  'This request has already been reviewed.': 'សំណើនេះត្រូវបានពិនិត្យរួចហើយ។',
+  'Only pending requests can be cancelled.': 'មានតែសំណើរង់ចាំទេដែលអាចបោះបង់បាន។',
+
+  /* Appearance */
+  'Appearance': 'រូបរាង',
+  'Choose your accent colour. It is saved on this device.': 'ជ្រើសរើសពណ៌សំខាន់របស់អ្នក។ វានឹងរក្សាទុកនៅឧបករណ៍នេះ។',
+  'Accent colour': 'ពណ៌សំខាន់',
+  'Reset to club colours': 'កំណត់ឡើងវិញជាពណ៌ក្លឹប',
+
+  /* Contact */
+  'Follow & contact': 'តាមដាន និងទំនាក់ទំនង',
+  'Page 1': 'ទំព័រ ១',
+  'Page 2': 'ទំព័រ ២',
+  'Page 3': 'ទំព័រ ៣'
 };
 
 function readLang() {

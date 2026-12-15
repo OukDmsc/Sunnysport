@@ -1,4 +1,5 @@
 import { get, run } from './db.js';
+import { bookingTotal, CLUB_HOURS } from './pricing.js';
 import { randomToken, sha256 } from './security.js';
 
 export class ApiError extends Error {
@@ -171,11 +172,15 @@ export const publicUser = (u) => u && {
   createdAt: u.created_at
 };
 
-export async function getPitchBookingTotal(pitchId, startHour, hours) {
+export async function getPitchBookingTotal(pitchId, date, startHour, hours) {
   const pitch = await get('SELECT * FROM pitches WHERE id = ? AND active = 1', pitchId);
   if (!pitch) throw new ApiError(404, 'Pitch not found.');
-  if (startHour < pitch.open_hour || startHour + hours > pitch.close_hour) {
-    throw new ApiError(400, `Bookings are open from ${String(pitch.open_hour).padStart(2, '0')}:00 to ${String(pitch.close_hour).padStart(2, '0')}:00.`);
+  const open = Math.max(pitch.open_hour, CLUB_HOURS.open);
+  const close = Math.min(pitch.close_hour, CLUB_HOURS.close);
+  if (startHour < open || startHour + hours > close) {
+    throw new ApiError(400, `Bookings are open from ${String(open).padStart(2, '0')}:00 to ${String(close).padStart(2, '0')}:00.`);
   }
-  return { pitch, total: pitch.price_per_hour_cents * hours };
+  const total = bookingTotal(date, startHour, hours);
+  if (total === null) throw new ApiError(400, 'Those hours are outside the court schedule.');
+  return { pitch, total };
 }

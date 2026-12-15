@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sunny Sport Club crest">
+  <defs>
+    <linearGradient id="maroon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a0d0d"/>
+      <stop offset="1" stop-color="#7a1f1f"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3d488"/>
+      <stop offset=".5" stop-color="#d9a441"/>
+      <stop offset="1" stop-color="#a8761f"/>
+    </linearGradient>
+    <path id="star" d="M0,-18 L5.3,-5.6 L18.5,-5.6 L7.9,2.5 L12.2,15.1 L0,7 L-12.2,15.1 L-7.9,2.5 L-18.5,-5.6 L-5.3,-5.6 Z"/>
+  </defs>
+
+  <circle cx="256" cy="256" r="250" fill="url(#maroon)"/>
+  <circle cx="256" cy="256" r="236" fill="none" stroke="#1a0606" stroke-width="10" opacity=".8"/>
+
+  <path d="M256 42 L436 96 V244 C436 350 354 424 256 466 C158 424 76 350 76 244 V96 Z"
+        fill="#160707" stroke="url(#gold)" stroke-width="14"/>
+  <path d="M256 64 L414 111 V243 C414 337 342 402 256 440 C170 402 98 337 98 243 V111 Z"
+        fill="none" stroke="url(#gold)" stroke-width="4" opacity=".8"/>
+
+  <g fill="#e9e4da">
+    <use href="#star" transform="translate(196 116)"/>
+    <use href="#star" transform="translate(256 108) scale(1.12)"/>
+    <use href="#star" transform="translate(316 116)"/>
+  </g>
+
+  <path d="M122 154 H390 L376 246 H136 Z" fill="#1a0606" stroke="url(#gold)" stroke-width="4"/>
+  <path d="M132 164 H380 L370 236 H142 Z" fill="none" stroke="#d9a441" stroke-width="1.5" opacity=".6"/>
+
+  <text x="256" y="212" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="58" font-weight="900" fill="#f2eee6" letter-spacing="1">SUNNY</text>
+  <text x="256" y="240" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="url(#gold)" letter-spacing="6">SPORTS CLUB</text>
+
+  <g transform="translate(256 340)">
+    <circle r="66" fill="#f5f1e8" stroke="url(#gold)" stroke-width="5"/>
+    <g fill="#1a0606">
+      <path d="M0 -30 L28 -9 L17 25 L-17 25 L-28 -9 Z"/>
+      <path d="M-58 -18 l14 8 -6 16 -16 -3 z" opacity=".9"/>
+      <path d="M58 -18 l-14 8 6 16 16 -3 z" opacity=".9"/>
+      <path d="M-22 52 l10 -14 14 9 -4 17 z" opacity=".9"/>
+      <path d="M22 52 l-10 -14 -14 9 4 17 z" opacity=".9"/>
+    </g>
+    <g stroke="#1a0606" stroke-width="4" fill="none" opacity=".7">
+      <path d="M0 -30 L0 -62"/>
+      <path d="M28 -9 L60 -18"/>
+      <path d="M17 25 L22 52"/>
+      <path d="M-17 25 L-22 52"/>
+      <path d="M-28 -9 L-58 -18"/>
+    </g>
+  </g>
+
+  <g fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round">
+    <path d="M132 356 C150 402 192 430 226 442"/>
+    <path d="M380 356 C362 402 320 430 286 442"/>
+  </g>
+  <g fill="url(#gold)">
+    <ellipse cx="145" cy="376" rx="13" ry="5" transform="rotate(-32 145 376)"/>
+    <ellipse cx="161" cy="398" rx="13" ry="5" transform="rotate(-24 161 398)"/>
+    <ellipse cx="181" cy="416" rx="13" ry="5" transform="rotate(-16 181 416)"/>
+    <ellipse cx="203" cy="430" rx="13" ry="5" transform="rotate(-8 203 430)"/>
+    <ellipse cx="367" cy="376" rx="13" ry="5" transform="rotate(32 367 376)"/>
+    <ellipse cx="351" cy="398" rx="13" ry="5" transform="rotate(24 351 398)"/>
+    <ellipse cx="331" cy="416" rx="13" ry="5" transform="rotate(16 331 416)"/>
+    <ellipse cx="309" cy="430" rx="13" ry="5" transform="rotate(8 309 430)"/>
+  </g>
+</svg>

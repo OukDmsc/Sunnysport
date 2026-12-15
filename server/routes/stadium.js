@@ -2,10 +2,12 @@ import { all, get, run } from '../db.js';
 import {
   ApiError, getPitchBookingTotal, idParam, integer, oneOf, optionalText, requireRole, route, text
 } from '../lib.js';
+import { CLUB_HOURS, minPriceCents, priceForHour, pricingSummary } from '../pricing.js';
 
 const pitchOut = (p) => ({
   id: p.id, name: p.name, kind: p.kind, surface: p.surface, pricePerHourCents: p.price_per_hour_cents,
-  openHour: p.open_hour, closeHour: p.close_hour, image: p.image, active: !!p.active
+  openHour: p.open_hour, closeHour: p.close_hour, image: p.image, active: !!p.active,
+  fromPriceCents: minPriceCents
 });
 
 const bookingOut = (b) => ({
@@ -31,6 +33,9 @@ function pitchValues(body, existing = null) {
   const openHour = body.openHour !== undefined ? integer(body.openHour, 'Opening hour', { min: 0, max: 23 }) : base.open_hour;
   const closeHour = body.closeHour !== undefined ? integer(body.closeHour, 'Closing hour', { min: 1, max: 24 }) : base.close_hour;
   if (openHour >= closeHour) throw new ApiError(400, 'Closing hour must be after opening hour.');
+  if (openHour < CLUB_HOURS.open || closeHour > CLUB_HOURS.close) {
+    throw new ApiError(400, `Pitches must be inside club hours (${String(CLUB_HOURS.open).padStart(2, '0')}:00-${String(CLUB_HOURS.close).padStart(2, '0')}:00).`);
+  }
   return {
     name: body.name !== undefined ? text(body.name, 'Pitch name', { max: 80 }) : base.name,
     kind: body.kind !== undefined ? text(body.kind, 'Pitch type', { max: 40 }) : base.kind,
@@ -46,7 +51,7 @@ async function listPitches(ctx) {
   const staff = ctx.user && ['staff', 'admin', 'owner'].includes(ctx.user.role);
   const allPitches = staff && ctx.query.get('all') === '1';
   const rows = await all(`SELECT * FROM pitches ${allPitches ? '' : 'WHERE active = 1'} ORDER BY name`);
-  return { pitches: rows.map(pitchOut) };
+  return { pitches: rows.map(pitchOut), pricing: pricingSummary() };
 }
 
 async function createPitch(ctx) {
@@ -81,14 +86,16 @@ async function pitchSlots(ctx) {
   if (!pitch) throw new ApiError(404, 'Pitch not found.');
   const date = bookingDate(ctx.query.get('date') || new Date().toISOString().slice(0, 10));
   const booked = await all("SELECT start_hour, hours FROM bookings WHERE pitch_id = ? AND date = ? AND status != 'cancelled'", pitch.id, date);
+  const open = Math.max(pitch.open_hour, CLUB_HOURS.open);
+  const close = Math.min(pitch.close_hour, CLUB_HOURS.close);
   const slots = [];
-  for (let hour = pitch.open_hour; hour < pitch.close_hour; hour++) {
+  for (let hour = open; hour < close; hour++) {
     const available = !booked.some((b) => b.start_hour < hour + 1 && b.start_hour + b.hours > hour);
     slots.push({
       hour,
       label: `${String(hour).padStart(2, '0')}:00 - ${String(hour + 1).padStart(2, '0')}:00`,
       available,
-      priceCents: pitch.price_per_hour_cents
+      priceCents: priceForHour(date, hour)
     });
   }
   return { date, pitch: pitchOut(pitch), slots };
@@ -100,7 +107,7 @@ async function createBooking(ctx) {
   const startHour = integer(ctx.body.startHour, 'Start hour', { min: 0, max: 23 });
   const hours = integer(ctx.body.hours ?? 1, 'Hours', { min: 1, max: 4 });
   const note = optionalText(ctx.body.note, 'Note', { max: 300 });
-  const { pitch, total } = await getPitchBookingTotal(pitchId, startHour, hours);
+  const { pitch, total } = await getPitchBookingTotal(pitchId, date, startHour, hours);
 
   const conflict = await get(`SELECT 1 FROM bookings WHERE pitch_id = ? AND date = ? AND status != 'cancelled'
     AND start_hour < ? AND start_hour + hours > ?`, pitch.id, date, startHour + hours, startHour);

@@ -1,5 +1,5 @@
 import {
-  state, api, h, frag, avatar, badge, pageHeader, emptyState, signInPrompt, toast,
+  state, api, h, frag, avatar, badge, statusBadge, pageHeader, emptyState, signInPrompt, toast,
   formModal, confirmDialog, navigate, playerCard, teamCard, fmtDate, timeAgo, isStaff, reloadView
 } from './core.js';
 import { t } from './i18n.js';
@@ -163,9 +163,11 @@ export async function playerView(ctx) {
 export async function teamsView(ctx) {
   const q = ctx.query.get('q') || '';
   const data = await api(`/api/teams${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  const requests = state.me
+    ? await api('/api/team-requests').then((d) => d.requests).catch(() => [])
+    : [];
 
   const createTeam = () => {
-    if (!state.me) { navigate('/login'); return; }
     formModal({
       title: 'Create a team',
       submitLabel: 'Create team',
@@ -184,15 +186,69 @@ export async function teamsView(ctx) {
     });
   };
 
+  const requestTeam = () => {
+    if (!state.me) { navigate('/login'); return; }
+    formModal({
+      title: 'Request a team',
+      submitLabel: 'Send request',
+      note: 'Owner, admin or staff will review your request. If approved, the team is created and you become its leader.',
+      fields: [
+        { name: 'name', label: 'Team name', required: true, placeholder: 'Sunny Strikers' },
+        { name: 'city', label: 'City', placeholder: 'Vientiane' },
+        { name: 'logo', label: 'Logo (emoji or image URL)', placeholder: '⚡' },
+        { name: 'description', label: 'About the team', type: 'textarea', placeholder: 'Who are you? When do you play?' }
+      ],
+      onSubmit: async (values) => {
+        await api('/api/team-requests', { method: 'POST', body: values });
+        toast('Team request sent', 'success');
+        reloadView();
+      }
+    });
+  };
+
+  const cancelRequest = async (request) => {
+    const ok = await confirmDialog(`Cancel your request for ${request.name}?`, { confirmLabel: 'Cancel request', danger: true });
+    if (!ok) return;
+    try {
+      await api(`/api/team-requests/${request.id}`, { method: 'DELETE' });
+      toast('Request cancelled');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+
+  const action = !state.me
+    ? h('a', { class: 'btn btn-primary', href: '#/login' }, 'Sign in to join')
+    : isStaff()
+      ? h('div', { class: 'row wrap' },
+          h('button', { class: 'btn btn-primary', type: 'button', onclick: createTeam }, '+ Create team'),
+          h('button', { class: 'btn btn-ghost', type: 'button', onclick: requestTeam }, 'Request team'))
+      : h('button', { class: 'btn btn-primary', type: 'button', onclick: requestTeam }, '+ Request team');
+
   return frag(
-    pageHeader('Community', 'Find your squad, coach and leader.',
-      state.me
-        ? h('button', { class: 'btn btn-primary', type: 'button', onclick: createTeam }, '+ Create team')
-        : h('a', { class: 'btn btn-primary', href: '#/login' }, 'Sign in to join')),
+    pageHeader('Community', 'Find your squad, coach and leader.', action),
     communityTabs('teams'),
     h('div', { class: 'toolbar' },
       searchBar(q, 'Search teams or cities…', (value) => navigate(`/teams${value ? `?q=${encodeURIComponent(value)}` : ''}`))
     ),
+    requests.length
+      ? h('section', { class: 'section' },
+          h('h2', {}, 'My team requests'),
+          h('div', { class: 'stack' }, ...requests.map((request) => h('article', { class: 'card request-card' },
+            h('div', { class: 'row between wrap' },
+              h('div', {},
+                h('h3', {}, `${request.logo || '⚽'} ${request.name}`),
+                h('span', { class: 'muted small' }, [request.city, fmtDate(request.createdAt)].filter(Boolean).join(' · '))
+              ),
+              h('div', { class: 'row' },
+                statusBadge(request.status),
+                request.status === 'pending'
+                  ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => cancelRequest(request) }, 'Cancel')
+                  : null
+              )
+            ),
+            request.note ? h('p', { class: 'muted small' }, request.note) : null
+          ))))
+      : null,
     data.myTeams?.length
       ? h('section', { class: 'section' },
           h('h2', {}, 'My teams'),
@@ -203,7 +259,7 @@ export async function teamsView(ctx) {
       : null,
     data.teams.length
       ? h('div', { class: 'grid cards' }, ...data.teams.map(teamCard))
-      : h('div', { class: 'card' }, emptyState('👥', 'No teams yet', 'Be the first to start a team.', state.me ? h('button', { class: 'btn btn-primary', type: 'button', onclick: createTeam }, 'Create team') : h('a', { class: 'btn btn-primary', href: '#/login' }, 'Sign in')))
+      : h('div', { class: 'card' }, emptyState('👥', 'No teams yet', 'Be the first to start a team.', state.me ? h('button', { class: 'btn btn-primary', type: 'button', onclick: isStaff() ? createTeam : requestTeam }, isStaff() ? 'Create team' : 'Request team') : h('a', { class: 'btn btn-primary', href: '#/login' }, 'Sign in')))
   );
 }
 

@@ -40,6 +40,7 @@ export async function adminView(ctx) {
     ['bookings', '📅 Bookings'],
     ['orders', '📦 Orders'],
     ['players', '⚽ Players'],
+    ['team-requests', '📝 Team requests'],
     ...(isAdmin() ? [['users', '👥 Users']] : [])
   ];
   const active = tabs.some(([id]) => id === tab) ? tab : 'overview';
@@ -61,6 +62,7 @@ async function renderTab(tab) {
   if (tab === 'bookings') return bookingsTab();
   if (tab === 'orders') return ordersTab();
   if (tab === 'players') return playersTab();
+  if (tab === 'team-requests') return teamRequestsTab();
   if (tab === 'users') return usersTab();
   return emptyState('🧭', 'Unknown tab');
 }
@@ -304,6 +306,54 @@ async function playersTab() {
         h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => remove(player) }, 'Delete')
       )
     ])) : h('div', { class: 'card' }, emptyState('⚽', 'No players', 'Add the first player profile.', h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, 'New player')))
+  );
+}
+
+/* ---------------------------- Team requests --------------------------- */
+
+async function teamRequestsTab() {
+  const { requests } = await api('/api/team-requests?all=1');
+
+  const approve = async (request) => {
+    const ok = await confirmDialog(`Approve "${request.name}"? ${request.userName} becomes the team leader.`, { confirmLabel: 'Approve team' });
+    if (!ok) return;
+    try {
+      await api(`/api/team-requests/${request.id}`, { method: 'PATCH', body: { status: 'approved' } });
+      toast('Team created', 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const reject = (request) => formModal({
+    title: `Reject ${request.name}`,
+    submitLabel: 'Reject request',
+    fields: [{ name: 'note', label: 'Reason (optional)', type: 'textarea' }],
+    onSubmit: async (values) => {
+      await api(`/api/team-requests/${request.id}`, { method: 'PATCH', body: { status: 'rejected', note: values.note } });
+      toast('Request rejected', 'success');
+      reloadView();
+    }
+  });
+
+  return frag(
+    h('h2', {}, 'Team requests'),
+    requests.length
+      ? table(['Requester', 'Team', 'City', 'Status', 'Note', 'Requested', 'Actions'], requests.map((request) => [
+          request.userName,
+          h('div', {},
+            h('strong', {}, `${request.logo || '⚽'} ${request.name}`),
+            h('span', { class: 'muted small block' }, request.description || '')
+          ),
+          request.city || '—',
+          statusBadge(request.status),
+          request.note || '—',
+          fmtDate(request.createdAt),
+          request.status === 'pending'
+            ? h('div', { class: 'row' },
+                h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => approve(request) }, 'Approve'),
+                h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => reject(request) }, 'Reject'))
+            : h('span', { class: 'muted small' }, request.reviewerName || '—')
+        ]))
+      : h('div', { class: 'card' }, emptyState('📝', 'No team requests', 'Requests from members will appear here.'))
   );
 }
 

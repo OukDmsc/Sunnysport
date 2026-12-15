@@ -17,6 +17,9 @@ The interface is available in **English** and **ខ្មែរ (Khmer)**. Data 
 | **Stadium** | Pitches, hourly availability, 1-4 hour bookings, cancellation, my bookings |
 | **Players** | Player profiles, 5 reaction types, comments, delete own comments |
 | **Teams** | Create/join/leave teams, team leader, coach, member roles, leadership transfer |
+| **Team requests** | Members request a team; owner/admin/staff approve it and the requester becomes leader |
+| **Court rates** | Weekdays $10 (08:00-17:00) / $15 (17:00-21:00); weekends $15 / $20 |
+| **Branding** | Club crest logo, logo-based colours, and a per-user accent colour picker |
 | **Roles** | `user` → `staff` → `admin` → `owner` with a full admin panel |
 | **Admin panel** | Overview stats, products, pitches, bookings, orders, players, member accounts |
 | **Social** | Facebook, TikTok and Telegram links on every profile + share links in the footer |
@@ -158,6 +161,12 @@ sunny-sport-club/
 ├─ test/api.test.js          # API tests (run against TEST_DATABASE_URL)
 └─ .env.example
 ```
+
+## Club contact & social
+
+- **Telegram:** [@sao_makara168](https://t.me/sao_makara168) · [@Oukdomm7](https://t.me/Oukdomm7) · 016 212 268 · 096 685 3140
+- **Facebook:** [Page 1](https://www.facebook.com/share/1AE11dg8JP/) · [Page 2](https://www.facebook.com/share/1CWx9UajFf/) · [Page 3](https://www.facebook.com/share/1FjDYJYyW9/)
+- **TikTok:** [@sunnysportclub](https://www.tiktok.com/@sunnysportclub)
 
 ## Roles
 

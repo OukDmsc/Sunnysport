@@ -267,7 +267,8 @@ export function badge(label, tone = '') {
 
 const STATUS_TONES = {
   pending: 'amber', confirmed: 'blue', paid: 'blue', shipped: 'purple',
-  completed: 'green', cancelled: 'red', active: 'green', blocked: 'red'
+  completed: 'green', cancelled: 'red', active: 'green', blocked: 'red',
+  approved: 'green', rejected: 'red'
 };
 
 export const statusBadge = (status) => badge(status, STATUS_TONES[status] || '');

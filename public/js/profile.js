@@ -4,6 +4,7 @@ import {
 } from './core.js';
 import { t } from './i18n.js';
 import { otpWidget } from './otp.js';
+import { applyAccent, resetAccent, currentAccent, PRESETS } from './theme.js';
 
 const field = (label, control, help) => h('label', { class: 'field' },
   h('span', {}, label), control, help ? h('small', {}, help) : null);
@@ -146,6 +147,24 @@ export async function profileView() {
         })
       ),
       h('section', { class: 'card' }, h('h2', {}, 'Security'), passwordForm),
+      h('section', { class: 'card' },
+        h('h2', {}, 'Appearance'),
+        h('p', { class: 'muted small' }, 'Choose your accent colour. It is saved on this device.'),
+        h('div', { class: 'theme-row' },
+          h('input', {
+            type: 'color', value: currentAccent(), 'aria-label': 'Accent colour',
+            oninput: (event) => applyAccent(event.target.value)
+          }),
+          ...PRESETS.map((color) => h('button', {
+            class: 'swatch', type: 'button', style: { background: color },
+            'aria-label': `Use ${color}`, onclick: () => applyAccent(color)
+          }))
+        ),
+        h('button', {
+          class: 'btn btn-ghost btn-sm', type: 'button',
+          onclick: () => { resetAccent(); reloadView(); }
+        }, 'Reset to club colours')
+      ),
       h('section', { class: 'card' },
         h('h2', {}, 'My club'),
         h('div', { class: 'link-list' },

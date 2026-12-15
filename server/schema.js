@@ -159,9 +159,24 @@ create table if not exists team_members (
   primary key (team_id, user_id)
 );
 
+create table if not exists team_requests (
+  id bigserial primary key,
+  user_id bigint not null references users(id) on delete cascade,
+  name citext not null,
+  description text not null default '',
+  city text not null default '',
+  logo text not null default '',
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  note text not null default '',
+  reviewed_by bigint references users(id),
+  created_at text not null,
+  reviewed_at text
+);
+
 create index if not exists idx_bookings_pitch_date on bookings(pitch_id, date);
 create index if not exists idx_comments_player on comments(player_id);
 create index if not exists idx_team_members_user on team_members(user_id);
 create index if not exists idx_sessions_user on sessions(user_id);
 create index if not exists idx_otp_phone_purpose on otp_codes(phone, purpose);
+create index if not exists idx_team_requests_status on team_requests(status);
 `;

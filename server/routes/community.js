@@ -294,6 +294,74 @@ async function removeMember(ctx) {
   return teamDetail(teamId, ctx.user.id);
 }
 
+/* --------------------------- Team requests --------------------------- */
+
+const requestOut = (r) => ({
+  id: r.id, userId: r.user_id, userName: r.user_name || null, name: r.name,
+  description: r.description, city: r.city, logo: r.logo, status: r.status, note: r.note,
+  reviewerName: r.reviewer_name || null, createdAt: r.created_at, reviewedAt: r.reviewed_at
+});
+
+const REQUEST_SQL = `SELECT r.*, u.display_name AS user_name, v.display_name AS reviewer_name
+  FROM team_requests r JOIN users u ON u.id = r.user_id LEFT JOIN users v ON v.id = r.reviewed_by`;
+
+async function createTeamRequest(ctx) {
+  const name = text(ctx.body.name, 'Team name', { min: 3, max: 60 });
+  const description = optionalText(ctx.body.description, 'Description', { max: 500 });
+  const city = optionalText(ctx.body.city, 'City', { max: 80 });
+  const logo = optionalText(ctx.body.logo, 'Logo', { max: 500 }) || '⚽';
+  if (await get('SELECT 1 FROM teams WHERE name = ?', name)) throw new ApiError(409, 'A team with that name already exists.');
+  if (await get("SELECT 1 FROM team_requests WHERE user_id = ? AND status = 'pending'", ctx.user.id)) {
+    throw new ApiError(409, 'You already have a pending team request.');
+  }
+  const created = await get(`INSERT INTO team_requests (user_id,name,description,city,logo,created_at)
+    VALUES (?,?,?,?,?,?) RETURNING id`, ctx.user.id, name, description, city, logo, new Date().toISOString());
+  ctx.status = 201;
+  return { request: requestOut(await get(`${REQUEST_SQL} WHERE r.id = ?`, created.id)) };
+}
+
+async function listTeamRequests(ctx) {
+  const staff = ROLE_RANK[ctx.user.role] >= ROLE_RANK.staff;
+  const showAll = staff && ctx.query.get('all') === '1';
+  const rows = showAll
+    ? await all(`${REQUEST_SQL} ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 200`)
+    : await all(`${REQUEST_SQL} WHERE r.user_id = ? ORDER BY r.id DESC`, ctx.user.id);
+  return { requests: rows.map(requestOut) };
+}
+
+async function updateTeamRequest(ctx) {
+  requireRole(ctx.user, 'staff');
+  const request = await get('SELECT * FROM team_requests WHERE id = ?', idParam(ctx.params.id));
+  if (!request) throw new ApiError(404, 'Team request not found.');
+  if (request.status !== 'pending') throw new ApiError(400, 'This request has already been reviewed.');
+  const status = oneOf(ctx.body.status, 'Status', ['approved', 'rejected']);
+  const note = optionalText(ctx.body.note, 'Note', { max: 300 });
+  let teamId = null;
+
+  if (status === 'approved') {
+    if (await get('SELECT 1 FROM teams WHERE name = ?', request.name)) throw new ApiError(409, 'A team with that name already exists.');
+    teamId = await tx(async (t) => {
+      const now = new Date().toISOString();
+      const team = await t.get(`INSERT INTO teams (name,description,city,logo,created_by,created_at)
+        VALUES (?,?,?,?,?,?) RETURNING id`, request.name, request.description, request.city, request.logo || '⚽', request.user_id, now);
+      await t.run('INSERT INTO team_members (team_id,user_id,role,joined_at) VALUES (?,?,?,?)', team.id, request.user_id, 'leader', now);
+      return team.id;
+    });
+  }
+
+  await run('UPDATE team_requests SET status = ?, note = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?',
+    status, note, ctx.user.id, new Date().toISOString(), request.id);
+  return { request: requestOut(await get(`${REQUEST_SQL} WHERE r.id = ?`, request.id)), teamId };
+}
+
+async function cancelTeamRequest(ctx) {
+  const request = await get('SELECT * FROM team_requests WHERE id = ? AND user_id = ?', idParam(ctx.params.id), ctx.user.id);
+  if (!request) throw new ApiError(404, 'Team request not found.');
+  if (request.status !== 'pending') throw new ApiError(400, 'Only pending requests can be cancelled.');
+  await run('DELETE FROM team_requests WHERE id = ?', request.id);
+  return { ok: true };
+}
+
 export const communityRoutes = [
   route('GET', '/api/players', listPlayers),
   route('GET', '/api/players/:id', getPlayer),
@@ -305,11 +373,15 @@ export const communityRoutes = [
   route('DELETE', '/api/comments/:id', deleteComment, 'user'),
   route('GET', '/api/teams', listTeams),
   route('GET', '/api/teams/:id', getTeam),
-  route('POST', '/api/teams', createTeam, 'user'),
+  route('POST', '/api/teams', createTeam, 'staff'),
   route('PATCH', '/api/teams/:id', updateTeam, 'user'),
   route('DELETE', '/api/teams/:id', deleteTeam, 'user'),
   route('POST', '/api/teams/:id/join', joinTeam, 'user'),
   route('POST', '/api/teams/:id/leave', leaveTeam, 'user'),
   route('PATCH', '/api/teams/:id/members/:userId', setMemberRole, 'user'),
-  route('DELETE', '/api/teams/:id/members/:userId', removeMember, 'user')
+  route('DELETE', '/api/teams/:id/members/:userId', removeMember, 'user'),
+  route('POST', '/api/team-requests', createTeamRequest, 'user'),
+  route('GET', '/api/team-requests', listTeamRequests, 'user'),
+  route('PATCH', '/api/team-requests/:id', updateTeamRequest, 'staff'),
+  route('DELETE', '/api/team-requests/:id', cancelTeamRequest, 'user')
 ];
