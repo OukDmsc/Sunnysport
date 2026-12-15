@@ -340,11 +340,7 @@ export function playerCard(player) {
         h('h3', {}, player.name),
         player.number !== null && player.number !== undefined ? h('span', { class: 'shirt-number' }, `#${player.number}`) : null
       ),
-      h('p', { class: 'muted small' }, [player.position, player.club].filter(Boolean).join(' · ') || 'Football player'),
-      h('div', { class: 'row small muted' },
-        h('span', {}, `🔥 ${player.total || 0}`),
-        h('span', {}, `💬 ${player.commentCount || 0}`)
-      )
+      h('p', { class: 'muted small' }, [player.position, player.club].filter(Boolean).join(' · ') || 'Football player')
     )
   );
 }

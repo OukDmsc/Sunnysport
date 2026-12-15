@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fffaf0",
-  "theme_color": "#f6b01b",
+  "background_color": "#230909",
+  "theme_color": "#d9a441",
   "orientation": "portrait-primary",
   "icons": [
     {
@@ -22,9 +22,9 @@
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/club-logo.png",
+      "sizes": "960x960",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

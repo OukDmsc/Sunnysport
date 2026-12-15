@@ -1,6 +1,8 @@
 const KEY = 'sunny_accent';
+const BG_KEY = 'sunny_workspace_bg';
 
 export const PRESETS = ['#d9a441', '#1f9d55', '#2563eb', '#d64545', '#7c3aed', '#0d9488'];
+export const WORKSPACE_PRESETS = ['#fcf8f0', '#ffffff', '#fbf0d9', '#fbeeee', '#eef7f0', '#eef3fb', '#2a0b0b', '#161616'];
 
 const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
 
@@ -23,6 +25,16 @@ export function mix(hex, target, amount) {
     g: a.g * (1 - w) + b.g * w,
     b: a.b * (1 - w) + b.b * w
   });
+}
+
+export function luminance(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 1;
+  const channel = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
 }
 
 export function currentAccent() {
@@ -48,9 +60,29 @@ export function resetAccent() {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
 }
 
+export function currentWorkspace() {
+  try { return localStorage.getItem(BG_KEY) || '#fcf8f0'; } catch { return '#fcf8f0'; }
+}
+
+export function applyWorkspace(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  document.documentElement.style.setProperty('--workspace-bg', hex);
+  if (document.body) document.body.dataset.workspace = luminance(hex) < 0.35 ? 'dark' : 'light';
+  try { localStorage.setItem(BG_KEY, hex); } catch { /* ignore */ }
+}
+
+export function resetWorkspace() {
+  document.documentElement.style.removeProperty('--workspace-bg');
+  if (document.body) document.body.dataset.workspace = 'light';
+  try { localStorage.removeItem(BG_KEY); } catch { /* ignore */ }
+}
+
 export function initTheme() {
   try {
-    const saved = localStorage.getItem(KEY);
-    if (saved) applyAccent(saved);
+    const savedAccent = localStorage.getItem(KEY);
+    if (savedAccent) applyAccent(savedAccent);
+    const savedBg = localStorage.getItem(BG_KEY);
+    if (savedBg) applyWorkspace(savedBg);
+    else if (document.body) document.body.dataset.workspace = 'light';
   } catch { /* ignore */ }
 }

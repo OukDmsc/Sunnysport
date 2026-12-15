@@ -1,9 +1,11 @@
-const CACHE = 'sunny-club-v4';
+const CACHE = 'sunny-club-v7';
 const SHELL = [
   '/', '/index.html', '/css/styles.css', '/js/app.js', '/js/core.js', '/js/i18n.js', '/js/otp.js',
-  '/js/shop.js', '/js/stadium.js', '/js/community.js', '/js/profile.js',
-  '/js/admin.js', '/js/ai.js', '/manifest.webmanifest', '/icons/icon.svg',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'
+  '/js/theme.js', '/js/shop.js', '/js/stadium.js', '/js/community.js', '/js/profile.js',
+  '/js/admin.js', '/js/ai.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/logo.svg',
+  '/icons/club-logo.png', '/icons/icon-192.png', '/icons/icon-512.png',
+  '/assets/qr/telegram-oukdomm7.png', '/assets/qr/telegram-sao-makara.png',
+  '/icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {

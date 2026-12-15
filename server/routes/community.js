@@ -3,22 +3,6 @@ import {
   ApiError, idParam, integer, oneOf, optionalText, requireRole, ROLE_RANK, route, text
 } from '../lib.js';
 
-const REACTIONS = ['like', 'love', 'fire', 'wow', 'sad'];
-const emptyReactions = () => ({ like: 0, love: 0, fire: 0, wow: 0, sad: 0 });
-
-async function reactionSummary(playerId, userId) {
-  const reactions = emptyReactions();
-  for (const r of await all('SELECT type, COUNT(*) AS n FROM reactions WHERE player_id = ? GROUP BY type', playerId)) {
-    reactions[r.type] = r.n;
-  }
-  const mine = userId ? await get('SELECT type FROM reactions WHERE player_id = ? AND user_id = ?', playerId, userId) : null;
-  return {
-    reactions,
-    total: Object.values(reactions).reduce((a, b) => a + b, 0),
-    myReaction: mine?.type || null
-  };
-}
-
 const playerOut = (p) => ({
   id: p.id, name: p.name, club: p.club, position: p.position, nationality: p.nationality,
   number: p.number, photo: p.photo, bio: p.bio, createdAt: p.created_at
@@ -33,39 +17,14 @@ async function listPlayers(ctx) {
   if (club) { where.push('club = ?'); args.push(club); }
   const rows = await all(`SELECT * FROM players ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY name`, ...args);
 
-  const reactionRows = await all('SELECT player_id, type, COUNT(*) AS n FROM reactions GROUP BY player_id, type');
-  const commentRows = await all('SELECT player_id, COUNT(*) AS n FROM comments GROUP BY player_id');
-  const mineRows = ctx.user ? await all('SELECT player_id, type FROM reactions WHERE user_id = ?', ctx.user.id) : [];
-  const byPlayer = new Map();
-  for (const r of reactionRows) {
-    if (!byPlayer.has(r.player_id)) byPlayer.set(r.player_id, { reactions: emptyReactions(), total: 0, myReaction: null, commentCount: 0 });
-    const entry = byPlayer.get(r.player_id);
-    entry.reactions[r.type] = r.n;
-    entry.total += r.n;
-  }
-  for (const r of commentRows) {
-    if (!byPlayer.has(r.player_id)) byPlayer.set(r.player_id, { reactions: emptyReactions(), total: 0, myReaction: null, commentCount: 0 });
-    byPlayer.get(r.player_id).commentCount = r.n;
-  }
-  for (const r of mineRows) if (byPlayer.has(r.player_id)) byPlayer.get(r.player_id).myReaction = r.type;
   const clubs = [...new Set((await all("SELECT DISTINCT club FROM players WHERE club != '' ORDER BY club")).map((r) => r.club))];
-  const players = rows.map((p) => ({
-    ...playerOut(p),
-    ...(byPlayer.get(p.id) || { reactions: emptyReactions(), total: 0, myReaction: null, commentCount: 0 })
-  }));
-  return { players, clubs };
+  return { players: rows.map(playerOut), clubs };
 }
 
 async function getPlayer(ctx) {
   const p = await get('SELECT * FROM players WHERE id = ?', idParam(ctx.params.id));
   if (!p) throw new ApiError(404, 'Player not found.');
-  const comments = (await all(`SELECT c.id, c.body, c.created_at, u.id AS user_id, u.display_name, u.avatar
-    FROM comments c JOIN users u ON u.id = c.user_id WHERE c.player_id = ? ORDER BY c.id DESC LIMIT 200`, p.id))
-    .map((c) => ({
-      id: c.id, body: c.body, createdAt: c.created_at,
-      user: { id: c.user_id, displayName: c.display_name, avatar: c.avatar }
-    }));
-  return { player: { ...playerOut(p), ...(await reactionSummary(p.id, ctx.user?.id)) }, comments };
+  return { player: playerOut(p) };
 }
 
 function playerValues(body, existing = null) {
@@ -90,7 +49,7 @@ async function createPlayer(ctx) {
   const player = await get(`INSERT INTO players (name,club,position,nationality,number,photo,bio,created_at)
     VALUES (?,?,?,?,?,?,?,?) RETURNING *`, v.name, v.club, v.position, v.nationality, v.number, v.photo, v.bio, new Date().toISOString());
   ctx.status = 201;
-  return { player: { ...playerOut(player), ...(await reactionSummary(player.id, ctx.user.id)) } };
+  return { player: playerOut(player) };
 }
 
 async function updatePlayer(ctx) {
@@ -100,7 +59,7 @@ async function updatePlayer(ctx) {
   const v = playerValues(ctx.body, p);
   const player = await get(`UPDATE players SET name=?, club=?, position=?, nationality=?, number=?, photo=?, bio=? WHERE id=? RETURNING *`,
     v.name, v.club, v.position, v.nationality, v.number, v.photo, v.bio, p.id);
-  return { player: { ...playerOut(player), ...(await reactionSummary(p.id, ctx.user.id)) } };
+  return { player: playerOut(player) };
 }
 
 async function deletePlayer(ctx) {
@@ -108,52 +67,6 @@ async function deletePlayer(ctx) {
   const p = await get('SELECT * FROM players WHERE id = ?', idParam(ctx.params.id));
   if (!p) throw new ApiError(404, 'Player not found.');
   await run('DELETE FROM players WHERE id = ?', p.id);
-  return { ok: true };
-}
-
-async function react(ctx) {
-  const playerId = idParam(ctx.params.id);
-  const player = await get('SELECT id FROM players WHERE id = ?', playerId);
-  if (!player) throw new ApiError(404, 'Player not found.');
-  const type = oneOf(ctx.body.type, 'Reaction', REACTIONS);
-  const existing = await get('SELECT type FROM reactions WHERE player_id = ? AND user_id = ?', playerId, ctx.user.id);
-  if (existing?.type === type) {
-    await run('DELETE FROM reactions WHERE player_id = ? AND user_id = ?', playerId, ctx.user.id);
-  } else if (existing) {
-    await run('UPDATE reactions SET type = ?, created_at = ? WHERE player_id = ? AND user_id = ?',
-      type, new Date().toISOString(), playerId, ctx.user.id);
-  } else {
-    await run('INSERT INTO reactions (player_id,user_id,type,created_at) VALUES (?,?,?,?)',
-      playerId, ctx.user.id, type, new Date().toISOString());
-  }
-  return reactionSummary(playerId, ctx.user.id);
-}
-
-async function addComment(ctx) {
-  const playerId = idParam(ctx.params.id);
-  const player = await get('SELECT id FROM players WHERE id = ?', playerId);
-  if (!player) throw new ApiError(404, 'Player not found.');
-  const body = text(ctx.body.body, 'Comment', { max: 500 });
-  const inserted = await get('INSERT INTO comments (player_id,user_id,body,created_at) VALUES (?,?,?,?) RETURNING id',
-    playerId, ctx.user.id, body, new Date().toISOString());
-  const c = await get(`SELECT c.id, c.body, c.created_at, u.id AS user_id, u.display_name, u.avatar
-    FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?`, inserted.id);
-  ctx.status = 201;
-  return {
-    comment: {
-      id: c.id, body: c.body, createdAt: c.created_at,
-      user: { id: c.user_id, displayName: c.display_name, avatar: c.avatar }
-    }
-  };
-}
-
-async function deleteComment(ctx) {
-  const c = await get('SELECT * FROM comments WHERE id = ?', idParam(ctx.params.id));
-  if (!c) throw new ApiError(404, 'Comment not found.');
-  if (c.user_id !== ctx.user.id && ROLE_RANK[ctx.user.role] < ROLE_RANK.staff) {
-    throw new ApiError(403, 'You cannot delete this comment.');
-  }
-  await run('DELETE FROM comments WHERE id = ?', c.id);
   return { ok: true };
 }
 
@@ -368,9 +281,6 @@ export const communityRoutes = [
   route('POST', '/api/players', createPlayer, 'staff'),
   route('PATCH', '/api/players/:id', updatePlayer, 'staff'),
   route('DELETE', '/api/players/:id', deletePlayer, 'staff'),
-  route('POST', '/api/players/:id/reactions', react, 'user'),
-  route('POST', '/api/players/:id/comments', addComment, 'user'),
-  route('DELETE', '/api/comments/:id', deleteComment, 'user'),
   route('GET', '/api/teams', listTeams),
   route('GET', '/api/teams/:id', getTeam),
   route('POST', '/api/teams', createTeam, 'staff'),

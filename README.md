@@ -1,6 +1,6 @@
 # ☀ Sunny Sport Club
 
-A complete club platform for **Sunny Sport Club**: a mobile-ready web app with a shop, stadium booking, member accounts, player reactions and comments, teams with coaches and leaders, staff roles, social links and a small AI helper.
+A complete club platform for **Sunny Sport Club**: a mobile-ready web app with a shop, stadium booking, member accounts, player profiles, teams with coaches and leaders, staff roles, social links and a small AI helper.
 
 The interface is available in **English** and **ខ្មែរ (Khmer)**. Data lives in **Supabase PostgreSQL**, the app deploys to **Vercel**, and **Infobip** sends OTP SMS codes.
 
@@ -15,7 +15,7 @@ The interface is available in **English** and **ខ្មែរ (Khmer)**. Data 
 | **Phone OTP** | Verify a phone in your profile, sign in with a code, recover a password with a code |
 | **Shop** | Product catalogue, search/categories, cart, checkout, order history |
 | **Stadium** | Pitches, hourly availability, 1-4 hour bookings, cancellation, my bookings |
-| **Players** | Player profiles, 5 reaction types, comments, delete own comments |
+| **Players** | Player profiles maintained by club staff |
 | **Teams** | Create/join/leave teams, team leader, coach, member roles, leadership transfer |
 | **Team requests** | Members request a team; owner/admin/staff approve it and the requester becomes leader |
 | **Court rates** | Weekdays $10 (08:00-17:00) / $15 (17:00-21:00); weekends $15 / $20 |
@@ -170,8 +170,8 @@ sunny-sport-club/
 
 ## Roles
 
-- **user** - shop, book pitches, react, comment, create/join teams.
-- **staff** - everything a user can do, plus manage products, pitches, bookings, orders and players.
+- **user** - shop, book pitches, browse player profiles, request/join teams.
+- **staff** - everything a user can do, plus manage products, pitches, bookings, orders and players; create teams and review team requests.
 - **admin** - staff powers, plus view members and block accounts (below their role).
 - **owner** - everything, including changing roles. The owner account cannot be blocked.
 

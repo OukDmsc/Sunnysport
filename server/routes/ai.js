@@ -30,10 +30,10 @@ async function localReply(message, lang = 'en') {
       return `ហាង Sunny លក់ ${productText}។ បន្ថែមទៅកន្ត្រក រួចបញ្ជាទិញដោយបំពេញឈ្មោះ លេខទូរស័ព្ទ និងអាសយដ្ឋាន។ ការទូទាត់ធ្វើនៅពេលមកយក ឬដឹកជញ្ជូន ហើយបុគ្គលិកនឹងធ្វើបច្ចុប្បន្នភាពស្ថានភាព។`;
     }
     if (/(team|coach|leader|join|squad)/.test(m) || /ក្រុម|គ្រូ/.test(message)) {
-      return `ក្រុមនីមួយៗមាន អ្នកដឹកនាំ (leader) ដែលគ្រប់គ្រងក្រុម គ្រូបង្វឹក (coach) ដែលហ្វឹកហាត់ និងសមាជិក។ អ្នកអាចបង្កើតក្រុមនៅ Community > Teams ឬចូលរួមក្រុមដែលមាន។ អ្នកដឹកនាំអាចតម្លើងសមាជិកជា coach ផ្ទេរតំណែង leader ឬដកសមាជិក។${teamText ? ` ក្រុមនៅក្លឹប៖ ${teamText}។` : ''}`;
+      return `ក្រុមនីមួយៗមាន អ្នកដឹកនាំ (leader) គ្រូបង្វឹក (coach) និងសមាជិក។ សមាជិកអាចស្នើបង្កើតក្រុមនៅ Community > Teams ហើយម្ចាស់ក្លឹប អ្នកគ្រប់គ្រង ឬបុគ្គលិកនឹងពិនិត្យសំណើ។ Staff, admin និង owner អាចបង្កើតក្រុមដោយផ្ទាល់។ អ្នកដឹកនាំអាចតម្លើងសមាជិកជា coach ផ្ទេរតំណែង leader ឬដកសមាជិក។${teamText ? ` ក្រុមនៅក្លឹប៖ ${teamText}។` : ''}`;
     }
-    if (/(player|comment|react|reaction|like|footballer)/.test(m) || /អ្នកលេង|មតិ/.test(message)) {
-      return 'បើក Community > Players ដើម្បីមើលអ្នកលេង ផ្តល់ប្រតិកម្ម (like, love, fire, wow, sad) និងបញ្ចេញមតិ។ អ្នកត្រូវការគណនីដើម្បីធ្វើប្រតិកម្ម ឬបញ្ចេញមតិ។';
+    if (/(player|footballer)/.test(m) || /អ្នកលេង/.test(message)) {
+      return 'បើក Community > Players ដើម្បីមើលព័ត៌មាន និងប្រវត្តិរូបអ្នកលេងនៅ Sunny Sport Club។';
     }
     if (/(password|forgot|recover|reset|login|sign in|account|email|register)/.test(m) || /ពាក្យសម្ងាត់|គណនី/.test(message)) {
       return 'សម្រាប់គណនី៖ ចុច Sign in រួច "Forgot password" ហើយបញ្ចូលអ៊ីមែល។ តំណដើម្បីស្តារគណនីនឹងត្រូវបង្កើត - ក្នុងការដំណើរការក្នុងតំបន់ តំណនេះបង្ហាញនៅលើអេក្រង់ និងក្នុង console។ បើកតំណ កំណត់ពាក្យសម្ងាត់ថ្មី ហើយចូលម្តងទៀត។ អ្នកអាចផ្លាស់ប្តូរពាក្យសម្ងាត់នៅ Profile > Security។';
@@ -42,10 +42,10 @@ async function localReply(message, lang = 'en') {
       return 'ចូល Profile > Social links ដើម្បីបន្ថែមគណនី Facebook, TikTok និង Telegram។ ការចូលដោយ Facebook/TikTok ពិតប្រាកដត្រូវការ app credentials ពីក្រុមហ៊ុនទាំងនោះ។';
     }
     if (/(admin|staff|owner|role|permission)/.test(m)) {
-      return 'តួនាទី៖ owner (សិទ្ធិទាំងអស់), admin (គ្រប់គ្រងសមាជិក និងក្លឹប), staff (ហាង ទីលាន ការកក់ ការបញ្ជាទិញ អ្នកលេង), user (ហាង ការកក់ សហគមន៍)។ ឧបករណ៍បុគ្គលិកនៅ Profile > Admin panel។';
+      return 'តួនាទី៖ owner (សិទ្ធិទាំងអស់), admin (គ្រប់គ្រងសមាជិក និងក្លឹប), staff (ហាង ទីលាន ការកក់ ការបញ្ជាទិញ អ្នកលេង និងក្រុម), user (ហាង ការកក់ និងស្នើសុំក្រុម)។ ឧបករណ៍បុគ្គលិកនៅ Profile > Admin panel។';
     }
     if (/(open|hour|time|location|address|contact|phone|where)/.test(m)) {
-      return 'Sunny Sport Club បើកជារៀងរាល់ថ្ងៃ។ ទីលានជាធម្មតាបើក ០៦:០០ ដល់ ២៣:០០ (មើលម៉ោងនៅ Stadium)។ សម្រាប់ជំនួយ សូមប្រើជំនួយការនេះ ឬទំនាក់ទំនងក្លឹប។';
+      return 'ទីលាន Sunny Sport Club បើករៀងរាល់ថ្ងៃពី ០៨:០០ ដល់ ២១:០០។ ថ្ងៃធ្វើការ៖ $10 ចាប់ពី ០៨:០០-១៧:០០ និង $15 ចាប់ពី ១៧:០០-២១:០០។ ចុងសប្តាហ៍៖ $15 និង $20 តាមម៉ោងដូចគ្នា។ សូមមើលតំណទំនាក់ទំនងនៅផ្នែកខាងក្រោមគេហទំព័រ។';
     }
     return 'ខ្ញុំជា Sunny AI។ ខ្ញុំអាចជួយអំពី ការកក់ទីលាន ហាង ក្រុម អ្នកលេង គណនី និងតំណសង្គម។ សាកសួរថា "តើខ្ញុំកក់ទីលានដោយរបៀបណា?"។';
   }
@@ -60,10 +60,10 @@ async function localReply(message, lang = 'en') {
     return `The Sunny shop sells ${productText}. Add items to your cart, then checkout with your name, phone and delivery address. Orders are paid at pickup/delivery and staff update the order status. See Shop for everything in stock.`;
   }
   if (/(team|coach|leader|join|squad)/.test(m)) {
-    return `Teams have a leader who manages the squad, a coach who trains it, and members. You can create a team from Community > Teams, or join an existing one. The leader can promote a member to coach, transfer leadership, or remove members.${teamText ? ` Teams at the club: ${teamText}.` : ''}`;
+    return `Teams have a leader who manages the squad, a coach who trains it, and members. Users can request a team from Community > Teams; owner, admin or staff reviews the request. Staff and above can create a team directly. The leader can promote a member to coach, transfer leadership, or remove members.${teamText ? ` Teams at the club: ${teamText}.` : ''}`;
   }
-  if (/(player|comment|comments|react|reaction|like|footballer)/.test(m)) {
-    return 'Open Community > Players to see footballers, react with like, love, fire, wow or sad, and leave a comment. You need an account to react or comment, and you can delete your own comments.';
+  if (/(player|footballer)/.test(m)) {
+    return 'Open Community > Players to see player profiles and information from Sunny Sport Club.';
   }
   if (/(password|forgot|recover|reset|login|sign in|account|email|register)/.test(m)) {
     return 'For accounts: tap Sign in, then "Forgot password" and enter your email. A recovery link is created - in this local setup the link is shown on screen and printed in the server console. In production you would send it by email. Open the link, set a new password, and sign in. You can also change your password from Profile > Security.';
@@ -75,7 +75,7 @@ async function localReply(message, lang = 'en') {
     return 'Roles: owner (all permissions), admin (members and club management), staff (shop, pitches, bookings, orders, players), user (shop, booking, community). Staff tools are in Profile > Admin panel. Demo logins are listed in the README.';
   }
   if (/(open|hour|time|location|address|contact|phone|where)/.test(m)) {
-    return 'Sunny Sport Club is open daily. Pitches usually run from 06:00 to 23:00 (check each pitch in Stadium). For help, use this assistant or contact the club team from the footer links.';
+    return 'Sunny Sport Club courts are open daily from 08:00 to 21:00. Weekday rates are $10 from 08:00-17:00 and $15 from 17:00-21:00; weekend rates are $15 and $20 for those periods. Visit the footer for club contact links.';
   }
   return `I'm Sunny AI. I can help with booking a pitch, shopping, teams, players, accounts and social links. Try asking "How do I book a pitch?" or "What products do you sell?"`;
 }

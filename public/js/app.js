@@ -1,7 +1,7 @@
 import {
   state, loadConfig, loadMe, refreshCart, api, h, frag, avatar, money, badge, statusBadge,
   roleBadge, pageHeader, emptyState, signInPrompt, loadingBlock, errorBlock, toast, formModal,
-  confirmDialog, navigate, productCard, playerCard, teamCard, isStaff, isAdmin, fmtDate
+  openModal, confirmDialog, navigate, productCard, playerCard, teamCard, isStaff, isAdmin, fmtDate
 } from './core.js';
 import { getLang, setLang, nextLang, t } from './i18n.js';
 import { initTheme } from './theme.js';
@@ -47,7 +47,7 @@ function renderHeader() {
   header.replaceChildren(
     h('div', { class: 'header-inner' },
       h('a', { class: 'brand', href: '#/' },
-        h('img', { src: '/icons/logo.svg', alt: '', class: 'brand-mark' }),
+        h('img', { src: '/icons/club-logo.png', alt: '', class: 'brand-mark' }),
         h('span', {}, 'Sunny ', h('b', {}, 'Sport'), ' Club')
       ),
       h('nav', { class: 'desktop-nav', 'aria-label': 'Main' },
@@ -118,8 +118,9 @@ function renderFooter() {
   document.getElementById('site-footer').replaceChildren(
     h('div', { class: 'footer-inner' },
       h('div', { class: 'footer-brand' },
+        h('img', { src: '/icons/club-logo.png', alt: '', class: 'footer-logo' }),
         h('strong', {}, 'Sunny Sport Club'),
-        h('p', { class: 'muted small' }, 'Play. Cheer. Belong. Vientiane, Laos.')
+        h('p', { class: 'muted small' }, 'Made by Sunny Sport Club')
       ),
       h('nav', { class: 'footer-links', 'aria-label': 'Footer' },
         h('a', { href: '#/shop' }, 'Shop'),
@@ -136,10 +137,11 @@ function renderFooter() {
               h('a', { href, ...(href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) }, text)
             ))
           )
-        ))
+        )),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: openTelegramQr }, '📱 Telegram QR')
       )
     ),
-    h('p', { class: 'footer-copy muted small' }, t('© {year} Sunny Sport Club. Built with ☀ in Laos.', { year: new Date().getFullYear() }))
+    h('p', { class: 'footer-copy muted small' }, t('© {year} Sunny Sport Club. Built with ☀ in Cambodia.', { year: new Date().getFullYear() }))
   );
 }
 
@@ -147,6 +149,42 @@ function renderChrome() {
   renderHeader();
   renderBottomNav();
   renderFooter();
+}
+
+function openTelegramQr() {
+  openModal({
+    title: 'Telegram QR',
+    content: h('div', { class: 'qr-grid' },
+      qrCard('/assets/qr/telegram-oukdomm7.png', '@Oukdomm7'),
+      qrCard('/assets/qr/telegram-sao-makara.png', '@sao_makara168')
+    )
+  });
+}
+
+const qrCard = (src, label) => h('figure', { class: 'qr-card' },
+  h('img', { src, alt: `Telegram QR ${label}`, loading: 'lazy' }),
+  h('figcaption', {}, label)
+);
+
+function showWelcome(user) {
+  const overlay = h('div', { class: 'welcome-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-live': 'polite' });
+  const close = () => {
+    if (!overlay.isConnected) return;
+    overlay.classList.add('out');
+    document.removeEventListener('keydown', onKey);
+    setTimeout(() => overlay.remove(), 300);
+  };
+  const onKey = (event) => { if (event.key === 'Escape') close(); };
+  overlay.append(h('div', { class: 'welcome-card' },
+    h('img', { src: '/icons/club-logo.png', alt: '', class: 'welcome-logo' }),
+    h('p', { class: 'eyebrow' }, 'Sunny Sport Club'),
+    h('h2', {}, t('Welcome, {name}!', { name: user.displayName })),
+    h('p', { class: 'muted' }, t('You are signed in as {role}.', { role: t(user.role) })),
+    h('button', { class: 'btn btn-primary', type: 'button', onclick: close }, "Let's play")
+  ));
+  document.addEventListener('keydown', onKey);
+  document.body.append(overlay);
+  setTimeout(close, 5200);
 }
 
 /* -------------------------------- Router ------------------------------ */
@@ -219,7 +257,7 @@ async function homeView() {
     api('/api/teams').catch(() => ({ teams: [] }))
   ]);
   const featured = products.products.slice(0, 4);
-  const topPlayers = [...players.players].sort((a, b) => (b.total || 0) - (a.total || 0)).slice(0, 3);
+  const topPlayers = players.players.slice(0, 3);
 
   return frag(
     h('section', { class: 'hero' },
@@ -227,17 +265,18 @@ async function homeView() {
       h('div', { class: 'hero-copy' },
         h('p', { class: 'eyebrow' }, 'Sunny Sport Club · Play. Cheer. Belong.'),
         h('h1', {}, 'Your club.', h('br'), h('span', {}, 'Your pitch.'), h('br'), 'Your squad.'),
-        h('p', { class: 'hero-sub' }, 'Book the stadium, shop the kit, react to players and build your team - all in one place.'),
+        h('p', { class: 'hero-sub' }, 'Book the stadium, shop the kit, meet the players and build your team - all in one place.'),
         h('div', { class: 'row wrap' },
           h('a', { class: 'btn btn-primary btn-lg', href: '#/stadium' }, 'Book a pitch'),
           h('a', { class: 'btn btn-ghost btn-lg', href: '#/shop' }, 'Shop the club')
         )
-      )
+      ),
+      h('img', { class: 'hero-crest', src: '/icons/logo.svg', alt: 'Sunny Sport Club crest' })
     ),
     h('section', { class: 'quick-grid' },
       quickTile('🛍️', 'Shop', 'Kit, balls and gear', '/shop'),
       quickTile('🏟️', 'Stadium', 'Book by the hour', '/stadium'),
-      quickTile('⚽', 'Players', 'React and comment', '/players'),
+      quickTile('⚽', 'Players', 'Meet the club squad', '/players'),
       quickTile('👥', 'Teams', 'Coach, leader, squad', '/teams'),
       quickTile('🤖', 'Sunny AI', 'Ask the club helper', null, () => openAI()),
       isStaff()
@@ -249,7 +288,7 @@ async function homeView() {
           h('div', { class: 'grid cards' }, ...featured.map(productCard)))
       : null,
     topPlayers.length
-      ? section('Players to watch', 'Reactions from the Sunny community.', { href: '/players', label: 'All players →' },
+      ? section('Players at the club', 'Meet the Sunny Sport Club squad.', { href: '/players', label: 'All players →' },
           h('div', { class: 'grid cards' }, ...topPlayers.map(playerCard)))
       : null,
     teams.teams.length
@@ -284,7 +323,7 @@ function authShell(title, subtitle, form, footer) {
       h('div', { class: 'auth-sun', 'aria-hidden': 'true' }, '☀'),
       h('h2', {}, 'One club. Every side of the game.'),
       h('ul', { class: 'tick-list' },
-        ...['Book a pitch in seconds', 'Shop official kit and gear', 'React and comment on players', 'Build a team with a coach and leader', 'Recover your account safely'].map((item) => h('li', {}, item))
+        ...['Book a pitch in seconds', 'Shop official kit and gear', 'Meet players at the club', 'Build a team with a coach and leader', 'Recover your account safely'].map((item) => h('li', {}, item))
       )
     )
   );
@@ -312,6 +351,7 @@ function loginView() {
       });
       state.me = data.user;
       await refreshCart();
+      showWelcome(data.user);
       toast(t('Welcome back, {name}!', { name: data.user.displayName }), 'success');
       navigate('/');
     } catch (err) {
@@ -330,6 +370,7 @@ function loginView() {
         onVerified: async (data) => {
           state.me = data.user;
           await refreshCart();
+          showWelcome(data.user);
           toast(t('Welcome back, {name}!', { name: data.user.displayName }), 'success');
           navigate('/');
         }
@@ -368,6 +409,7 @@ function registerView() {
       });
       state.me = data.user;
       await refreshCart();
+      showWelcome(data.user);
       toast('Welcome to Sunny Sport Club! ☀', 'success');
       navigate('/');
     } catch (err) {

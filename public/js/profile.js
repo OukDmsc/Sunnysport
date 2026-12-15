@@ -4,7 +4,10 @@ import {
 } from './core.js';
 import { t } from './i18n.js';
 import { otpWidget } from './otp.js';
-import { applyAccent, resetAccent, currentAccent, PRESETS } from './theme.js';
+import {
+  applyAccent, resetAccent, currentAccent, PRESETS,
+  applyWorkspace, resetWorkspace, currentWorkspace, WORKSPACE_PRESETS
+} from './theme.js';
 
 const field = (label, control, help) => h('label', { class: 'field' },
   h('span', {}, label), control, help ? h('small', {}, help) : null);
@@ -163,7 +166,23 @@ export async function profileView() {
         h('button', {
           class: 'btn btn-ghost btn-sm', type: 'button',
           onclick: () => { resetAccent(); reloadView(); }
-        }, 'Reset to club colours')
+        }, 'Reset to club colours'),
+        h('hr', { class: 'divider' }),
+        h('p', { class: 'muted small' }, 'Workspace background'),
+        h('div', { class: 'theme-row' },
+          h('input', {
+            type: 'color', value: currentWorkspace(), 'aria-label': 'Workspace background colour',
+            oninput: (event) => applyWorkspace(event.target.value)
+          }),
+          ...WORKSPACE_PRESETS.map((color) => h('button', {
+            class: 'swatch', type: 'button', style: { background: color },
+            'aria-label': `Use ${color}`, onclick: () => applyWorkspace(color)
+          }))
+        ),
+        h('button', {
+          class: 'btn btn-ghost btn-sm', type: 'button',
+          onclick: () => { resetWorkspace(); reloadView(); }
+        }, 'Reset background')
       ),
       h('section', { class: 'card' },
         h('h2', {}, 'My club'),
@@ -171,7 +190,7 @@ export async function profileView() {
           h('a', { href: '#/orders' }, '📦 My orders'),
           h('a', { href: '#/stadium' }, '📅 My bookings'),
           h('a', { href: '#/cart' }, '🛒 My cart'),
-          h('a', { href: '#/players' }, '⚽ Players I follow'),
+          h('a', { href: '#/players' }, '⚽ Player profiles'),
           isStaff() ? h('a', { href: '#/admin' }, '🛠️ Admin panel') : null
         ),
         h('h3', { class: 'mt' }, 'My teams'),

@@ -23,7 +23,7 @@ export const km = {
   'Change language': 'ប្តូរភាសា',
   'Shopping cart': 'កន្ត្រកទិញទំនិញ',
   'Skip to content': 'រំលងទៅខ្លឹមសារ',
-  'Play. Cheer. Belong. Vientiane, Laos.': 'លេង។ លើកទឹកចិត្ត។ ជាកម្មសិទ្ធិ។ វៀងចន្ទន៍ ឡាវ។',
+  'Made by Sunny Sport Club': 'បង្កើតដោយ Sunny Sport Club',
 
   /* Common actions & labels */
   'Search': 'ស្វែងរក',
@@ -89,12 +89,12 @@ export const km = {
   'Your club.': 'ក្លឹបរបស់អ្នក។',
   'Your pitch.': 'ទីលានរបស់អ្នក។',
   'Your squad.': 'ក្រុមរបស់អ្នក។',
-  'Book the stadium, shop the kit, react to players and build your team - all in one place.': 'កក់ទីលាន ទិញអាវ ផ្តល់ប្រតិកម្មលើអ្នកលេង និងបង្កើតក្រុមរបស់អ្នក - ទាំងអស់នៅកន្លែងតែមួយ។',
+  'Book the stadium, shop the kit, meet the players and build your team - all in one place.': 'កក់ទីលាន ទិញអាវ ជួបអ្នកលេង និងបង្កើតក្រុមរបស់អ្នក - ទាំងអស់នៅកន្លែងតែមួយ។',
   'Book a pitch': 'កក់ទីលាន',
   'Shop the club': 'ទិញទំនិញក្លឹប',
   'Kit, balls and gear': 'អាវ បាល់ និងឧបករណ៍',
   'Book by the hour': 'កក់តាមម៉ោង',
-  'React and comment': 'ផ្តល់ប្រតិកម្ម និងមតិ',
+  'Meet the club squad': 'ជួបក្រុមកីឡាកររបស់ក្លឹប',
   'Coach, leader, squad': 'គ្រូបង្វឹក អ្នកដឹកនាំ ក្រុម',
   'Ask the club helper': 'សួរជំនួយការក្លឹប',
   'Manage the club': 'គ្រប់គ្រងក្លឹប',
@@ -103,8 +103,8 @@ export const km = {
   'Fresh from the shop': 'ទំនិញថ្មីពីហាង',
   'Official kit and match gear.': 'អាវ និងឧបករណ៍ផ្លូវការ។',
   'See all →': 'មើលទាំងអស់ →',
-  'Players to watch': 'អ្នកលេងគួរតាមដាន',
-  'Reactions from the Sunny community.': 'ប្រតិកម្មពីសហគមន៍ Sunny។',
+  'Players at the club': 'អ្នកលេងនៅក្លឹប',
+  'Meet the Sunny Sport Club squad.': 'ជួបក្រុមកីឡាករ Sunny Sport Club។',
   'All players →': 'អ្នកលេងទាំងអស់ →',
   'Teams at the club': 'ក្រុមនៅក្នុងក្លឹប',
   'Find a squad or start your own.': 'រកក្រុម ឬបង្កើតក្រុមរបស់អ្នក។',
@@ -156,7 +156,7 @@ export const km = {
   'One club. Every side of the game.': 'ក្លឹបមួយ។ គ្រប់ជ្រុងនៃកីឡា។',
   'Book a pitch in seconds': 'កក់ទីលានក្នុងរយៈពេលខ្លី',
   'Shop official kit and gear': 'ទិញអាវ និងឧបករណ៍ផ្លូវការ',
-  'React and comment on players': 'ផ្តល់ប្រតិកម្ម និងមតិលើអ្នកលេង',
+  'Meet players at the club': 'ជួបអ្នកលេងនៅក្លឹប',
   'Build a team with a coach and leader': 'បង្កើតក្រុមជាមួយគ្រូបង្វឹក និងអ្នកដឹកនាំ',
   'Recover your account safely': 'ស្តារគណនីដោយសុវត្ថិភាព',
 
@@ -234,24 +234,12 @@ export const km = {
   /* Community */
   '⚽ Players': '⚽ អ្នកលេង',
   '👥 Teams': '👥 ក្រុម',
-  'Follow players, react and join the conversation.': 'តាមដានអ្នកលេង ផ្តល់ប្រតិកម្ម និងចូលរួមការសន្ទនា។',
+  'Meet the players at Sunny Sport Club.': 'ជួបអ្នកលេងនៅ Sunny Sport Club។',
   'Search players, clubs, positions…': 'ស្វែងរកអ្នកលេង ក្លឹប តំណែង…',
   'No players found': 'រកមិនឃើញអ្នកលេង',
   'Try another name or club.': 'សាកល្បងឈ្មោះ ឬក្លឹបផ្សេង។',
   'Clear search': 'លុបការស្វែងរក',
-  'Comment as {name}': 'បញ្ចេញមតិជា {name}',
-  'Share your thoughts about this player…': 'ចែករំលែកគំនិតរបស់អ្នកអំពីអ្នកលេងនេះ…',
-  'Post comment': 'បញ្ចេញមតិ',
-  'Sign in to react and comment.': 'ចូលគណនីដើម្បីផ្តល់ប្រតិកម្ម និងមតិ។',
-  'Comment posted': 'បានបញ្ចេញមតិ',
-  'Delete this comment?': 'លុបមតិនេះ?',
-  'Comment deleted': 'បានលុបមតិ',
   'Sunny Sport Club player profile.': 'ប្រវត្តិរូបអ្នកលេង Sunny Sport Club។',
-  '{count} reactions': 'ប្រតិកម្ម {count}',
-  'Comments': 'មតិ',
-  'No comments yet': 'មិនទាន់មានមតិ',
-  'Be the first to say something.': 'ធ្វើជាអ្នកដំបូងដែលនិយាយអ្វីមួយ។',
-  'Delete comment': 'លុបមតិ',
 
   /* Teams */
   'Find your squad, coach and leader.': 'រកក្រុម គ្រូបង្វឹក និងអ្នកដឹកនាំរបស់អ្នក។',
@@ -309,7 +297,6 @@ export const km = {
   'Security': 'សុវត្ថិភាព',
   'My club': 'ក្លឹបរបស់ខ្ញុំ',
   'My cart': 'កន្ត្រករបស់ខ្ញុំ',
-  'Players I follow': 'អ្នកលេងដែលខ្ញុំតាមដាន',
   'You are not in a team yet.': 'អ្នកមិនទាន់នៅក្នុងក្រុមណាមួយទេ។',
   'Find a team': 'រកក្រុម',
 
@@ -394,7 +381,6 @@ export const km = {
   'Player': 'អ្នកលេង',
   'Club': 'ក្លឹប',
   'Position': 'តំណែង',
-  'Reactions': 'ប្រតិកម្ម',
   'No players': 'មិនមានអ្នកលេង',
   'Add the first player profile.': 'បន្ថែមប្រវត្តិរូបអ្នកលេងដំបូង។',
   'New player': 'អ្នកលេងថ្មី',
@@ -445,7 +431,7 @@ export const km = {
   'Coach: {name}': 'គ្រូបង្វឹក៖ {name}',
   'joined {date}': 'ចូលរួម {date}',
   '{price} / hour': '{price} / ម៉ោង',
-  '⚽ Players I follow': '⚽ អ្នកលេងដែលខ្ញុំតាមដាន',
+  '⚽ Player profiles': '⚽ ប្រវត្តិរូបអ្នកលេង',
   '📅 My bookings': '📅 ការកក់របស់ខ្ញុំ',
   '📦 My orders': '📦 ការបញ្ជាទិញរបស់ខ្ញុំ',
   '🛒 My cart': '🛒 កន្ត្រករបស់ខ្ញុំ',
@@ -456,10 +442,9 @@ export const km = {
   '{count} items ready to order.': 'ទំនិញ {count} ត្រៀមបញ្ជាទិញ។',
   'Order #{id}': 'ការបញ្ជាទិញ #{id}',
   'Deliver to: {address}': 'ដឹកជញ្ជូនទៅ៖ {address}',
-  '{count} comments from the community.': 'មតិ {count} ពីសហគមន៍។',
   'You: {role}': 'អ្នក៖ {role}',
   'Sorry, I could not answer that: {error}': 'សូមទោស ខ្ញុំមិនអាចឆ្លើយបាន៖ {error}',
-  '© {year} Sunny Sport Club. Built with ☀ in Laos.': '© {year} Sunny Sport Club។ បង្កើតដោយ ☀ នៅឡាវ។',
+  '© {year} Sunny Sport Club. Built with ☀ in Cambodia.': '© {year} Sunny Sport Club។ បង្កើតដោយ ☀ នៅកម្ពុជា។',
 
   /* Common server messages */
   'Please sign in first.': 'សូមចូលគណនីជាមុន។',
@@ -484,7 +469,6 @@ export const km = {
   'You are already in this team.': 'អ្នកនៅក្នុងក្រុមនេះរួចហើយ។',
   'Transfer the leader role to another member before leaving.': 'ផ្ទេរតំណែងអ្នកដឹកនាំទៅសមាជិកផ្សេងមុនពេលចាកចេញ។',
   'Only the team leader can change member roles.': 'មានតែអ្នកដឹកនាំក្រុមទេដែលអាចផ្លាស់ប្តូរតួនាទីសមាជិក។',
-  'You cannot delete this comment.': 'អ្នកមិនអាចលុបមតិនេះបានទេ។',
   'Please enter a valid email address.': 'សូមបញ្ចូលអ៊ីមែលត្រឹមត្រូវ។',
   'Username may only use letters, numbers, dots, dashes and underscores.': 'ឈ្មោះអ្នកប្រើអាចប្រើអក្សរ លេខ ចំណុច សញ្ញាដាច់ និងសញ្ញាខាងក្រោមប៉ុណ្ណោះ។',
 
@@ -516,7 +500,6 @@ export const km = {
   'This phone number is already used by another account.': 'លេខទូរស័ព្ទនេះត្រូវបានប្រើដោយគណនីផ្សេងហើយ។',
   'If you do not receive the SMS, contact the club to configure Infobip.': 'ប្រសិនបើអ្នកមិនទទួលបាន SMS សូមទាក់ទងក្លឹបដើម្បីកំណត់ Infobip។',
   'Please sign in to book a pitch.': 'សូមចូលគណនីដើម្បីកក់ទីលាន។',
-  'Please sign in to react to players.': 'សូមចូលគណនីដើម្បីផ្តល់ប្រតិកម្មលើអ្នកលេង។',
 
   /* Court pricing */
   'From {price} / hour': 'ចាប់ពី {price} / ម៉ោង',
@@ -566,7 +549,15 @@ export const km = {
   'Follow & contact': 'តាមដាន និងទំនាក់ទំនង',
   'Page 1': 'ទំព័រ ១',
   'Page 2': 'ទំព័រ ២',
-  'Page 3': 'ទំព័រ ៣'
+  'Page 3': 'ទំព័រ ៣',
+  'Welcome, {name}!': 'សូមស្វាគមន៍ {name}!',
+  'You are signed in as {role}.': 'អ្នកបានចូលជា {role}។',
+  "Let's play": 'តោះលេង',
+  'Telegram QR': 'QR Telegram',
+  'Workspace background': 'ផ្ទៃខាងក្រោយកន្លែងធ្វើការ',
+  'Workspace background colour': 'ពណ៌ផ្ទៃខាងក្រោយ',
+  'Reset background': 'កំណត់ផ្ទៃខាងក្រោយឡើងវិញ',
+  '© {year} Sunny Sport Club. Built with ☀ in Cambodia.': '© {year} Sunny Sport Club។ បង្កើតដោយ ☀ នៅកម្ពុជា។'
 };
 
 function readLang() {

@@ -284,7 +284,7 @@ async function playersTab() {
   });
 
   const remove = async (player) => {
-    const ok = await confirmDialog(`Delete ${player.name} with their reactions and comments?`, { confirmLabel: 'Delete player', danger: true });
+    const ok = await confirmDialog(`Delete ${player.name}?`, { confirmLabel: 'Delete player', danger: true });
     if (!ok) return;
     try {
       await api(`/api/players/${player.id}`, { method: 'DELETE' });
@@ -295,12 +295,10 @@ async function playersTab() {
 
   return frag(
     h('div', { class: 'row between wrap' }, h('h2', {}, 'Player profiles'), h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, '+ New player')),
-    players.length ? table(['Player', 'Club', 'Position', 'Reactions', 'Comments', 'Actions'], players.map((player) => [
+    players.length ? table(['Player', 'Club', 'Position', 'Actions'], players.map((player) => [
       h('div', { class: 'row' }, h('span', { class: 'mini-media' }, player.photo || '⚽'), h('strong', {}, player.name)),
       player.club || '—',
       player.position || '—',
-      player.total || 0,
-      player.commentCount || 0,
       h('div', { class: 'row' },
         h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openForm(player) }, 'Edit'),
         h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => remove(player) }, 'Delete')

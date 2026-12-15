@@ -1,16 +1,8 @@
 import {
   state, api, h, frag, avatar, badge, statusBadge, pageHeader, emptyState, signInPrompt, toast,
-  formModal, confirmDialog, navigate, playerCard, teamCard, fmtDate, timeAgo, isStaff, reloadView
+  formModal, confirmDialog, navigate, playerCard, teamCard, fmtDate, isStaff, isAdmin, reloadView
 } from './core.js';
 import { t } from './i18n.js';
-
-const REACTION_META = {
-  like: { emoji: '👍', label: 'Like' },
-  love: { emoji: '❤️', label: 'Love' },
-  fire: { emoji: '🔥', label: 'Fire' },
-  wow: { emoji: '😮', label: 'Wow' },
-  sad: { emoji: '😢', label: 'Sad' }
-};
 
 const TEAM_ROLE_TONE = { leader: 'amber', coach: 'blue', member: 'grey' };
 
@@ -39,7 +31,7 @@ export async function playersView(ctx) {
   const q = ctx.query.get('q') || '';
   const data = await api(`/api/players${q ? `?q=${encodeURIComponent(q)}` : ''}`);
   return frag(
-    pageHeader('Community', 'Follow players, react and join the conversation.'),
+    pageHeader('Community', 'Meet the players at Sunny Sport Club.'),
     communityTabs('players'),
     h('div', { class: 'toolbar' },
       searchBar(q, 'Search players, clubs, positions…', (value) => navigate(`/players${value ? `?q=${encodeURIComponent(value)}` : ''}`)),
@@ -57,67 +49,6 @@ export async function playersView(ctx) {
 export async function playerView(ctx) {
   const data = await api(`/api/players/${ctx.params[0]}`);
   const player = data.player;
-
-  const reactionBar = h('div', { class: 'reaction-bar' });
-  const renderReactions = () => {
-    reactionBar.replaceChildren(...Object.entries(REACTION_META).map(([type, meta]) => h('button', {
-      type: 'button',
-      class: `reaction${player.myReaction === type ? ' active' : ''}`,
-      title: state.me ? `React with ${meta.label}` : 'Sign in to react',
-      onclick: () => react(type)
-    },
-      h('span', { class: 'reaction-emoji', 'aria-hidden': 'true' }, meta.emoji),
-      h('span', {}, player.reactions[type] || 0)
-    )));
-  };
-  const react = async (type) => {
-    if (!state.me) { toast(t('Please sign in to react to players.'), 'info'); navigate('/login'); return; }
-    try {
-      const r = await api(`/api/players/${player.id}/reactions`, { method: 'POST', body: { type } });
-      player.reactions = r.reactions;
-      player.myReaction = r.myReaction;
-      player.total = r.total;
-      renderReactions();
-    } catch (err) { toast(err.message, 'error'); }
-  };
-  renderReactions();
-
-  const commentForm = state.me
-    ? h('form', { class: 'comment-form card' },
-        h('div', { class: 'row comment-as' }, avatar(state.me.avatar, state.me.displayName, 'sm'), h('span', {}, t('Comment as {name}', { name: state.me.displayName }))),
-        h('textarea', { name: 'body', rows: 3, maxlength: 500, required: true, placeholder: 'Share your thoughts about this player…' }),
-        h('button', { class: 'btn btn-primary', type: 'submit' }, 'Post comment')
-      )
-    : h('div', { class: 'card comment-form' },
-        h('p', { class: 'muted' }, 'Sign in to react and comment.'),
-        h('div', { class: 'row' },
-          h('a', { class: 'btn btn-primary btn-sm', href: '#/login' }, 'Sign in'),
-          h('a', { class: 'btn btn-ghost btn-sm', href: '#/register' }, 'Create account')
-        )
-      );
-
-  if (commentForm.tagName === 'FORM') {
-    commentForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const body = new FormData(commentForm).get('body');
-      try {
-        await api(`/api/players/${player.id}/comments`, { method: 'POST', body: { body } });
-        toast('Comment posted', 'success');
-        reloadView();
-      } catch (err) { toast(err.message, 'error'); }
-    });
-  }
-
-  const deleteComment = async (comment) => {
-    const ok = await confirmDialog('Delete this comment?', { confirmLabel: 'Delete', danger: true });
-    if (!ok) return;
-    try {
-      await api(`/api/comments/${comment.id}`, { method: 'DELETE' });
-      toast('Comment deleted');
-      reloadView();
-    } catch (err) { toast(err.message, 'error'); }
-  };
-
   return frag(
     h('nav', { class: 'breadcrumbs' }, h('a', { href: '#/players' }, 'Players'), h('span', { class: 'crumb-sep' }, '/'), h('span', {}, player.name)),
     h('section', { class: 'player-hero card' },
@@ -130,30 +61,8 @@ export async function playerView(ctx) {
           player.nationality ? badge(player.nationality, 'green') : null
         ),
         h('h1', {}, player.name),
-        h('p', { class: 'muted' }, player.bio || 'Sunny Sport Club player profile.'),
-        h('div', { class: 'reaction-wrap' }, h('span', { class: 'muted small' }, t('{count} reactions', { count: player.total || 0 })), reactionBar)
+        h('p', { class: 'muted' }, player.bio || 'Sunny Sport Club player profile.')
       )
-    ),
-    h('section', { class: 'section' },
-      h('div', { class: 'section-head' }, h('div', {}, h('h2', {}, 'Comments'), h('p', { class: 'muted' }, t('{count} comments from the community.', { count: data.comments.length })))),
-      commentForm,
-      data.comments.length
-        ? h('div', { class: 'stack comments' }, ...data.comments.map((comment) => h('article', { class: 'comment card' },
-            h('div', { class: 'row between' },
-              h('div', { class: 'row comment-author' },
-                avatar(comment.user.avatar, comment.user.displayName, 'sm'),
-                h('div', {},
-                  h('strong', {}, comment.user.displayName),
-                  h('span', { class: 'muted small block' }, timeAgo(comment.createdAt))
-                )
-              ),
-              (state.me && (state.me.id === comment.user.id || isStaff()))
-                ? h('button', { class: 'icon-btn danger', type: 'button', 'aria-label': 'Delete comment', onclick: () => deleteComment(comment) }, '✕')
-                : null
-            ),
-            h('p', { class: 'comment-body' }, comment.body)
-          )))
-        : h('div', { class: 'card' }, emptyState('💬', 'No comments yet', 'Be the first to say something.'))
     )
   );
 }
@@ -191,7 +100,7 @@ export async function teamsView(ctx) {
     formModal({
       title: 'Request a team',
       submitLabel: 'Send request',
-      note: 'Owner, admin or staff will review your request. If approved, the team is created and you become its leader.',
+      note: 'Owner, admin or staff review requests in Admin panel > Team requests. If approved, the team is created and you become its leader.',
       fields: [
         { name: 'name', label: 'Team name', required: true, placeholder: 'Sunny Strikers' },
         { name: 'city', label: 'City', placeholder: 'Vientiane' },
@@ -332,8 +241,8 @@ export async function teamView(ctx) {
           !state.me ? h('a', { class: 'btn btn-primary', href: '#/login' }, 'Sign in to join') : null,
           state.me && !myRole ? h('button', { class: 'btn btn-primary', type: 'button', onclick: join }, 'Join team') : null,
           myRole ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: leave }, 'Leave team') : null,
-          myRole === 'leader' ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: editTeam }, 'Edit team') : null,
-          myRole === 'leader' ? h('button', { class: 'btn btn-danger', type: 'button', onclick: deleteTeam }, 'Delete team') : null
+          (myRole === 'leader' || isAdmin()) ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: editTeam }, 'Edit team') : null,
+          (myRole === 'leader' || isAdmin()) ? h('button', { class: 'btn btn-danger', type: 'button', onclick: deleteTeam }, 'Delete team') : null
         )
       )
     ),

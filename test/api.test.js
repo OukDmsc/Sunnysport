@@ -199,7 +199,7 @@ test('stadium: slots, booking, conflict detection and cancellation', async () =>
   assert.equal(after.data.slots.find((s) => s.hour === free.hour).available, true);
 });
 
-test('community: reactions, comments and teams with coach and leader', async () => {
+test('community: player profiles, team requests and team roles', async () => {
   const createdPlayer = await api('/api/players', {
     method: 'POST',
     body: { name: `Test Player ${Date.now()}`, club: 'Test FC', position: 'Forward', number: 7 },
@@ -208,24 +208,31 @@ test('community: reactions, comments and teams with coach and leader', async () 
   assert.equal(createdPlayer.status, 201, JSON.stringify(createdPlayer.data));
   const player = createdPlayer.data.player;
 
-  const react = await api(`/api/players/${player.id}/reactions`, {
-    method: 'POST', body: { type: 'fire' }, session: 'fan'
-  });
-  assert.equal(react.status, 200);
-  assert.equal(react.data.myReaction, 'fire');
-
-  const comment = await api(`/api/players/${player.id}/comments`, {
-    method: 'POST', body: { body: 'Great player!' }, session: 'fan'
-  });
-  assert.equal(comment.status, 201);
   const detail = await api(`/api/players/${player.id}`);
-  assert.ok(detail.data.comments.some((c) => c.id === comment.data.comment.id));
+  assert.equal(detail.data.player.id, player.id);
+  assert.equal(detail.data.comments, undefined);
+  assert.equal(detail.data.player.reactions, undefined);
+  assert.equal((await api(`/api/players/${player.id}/reactions`, {
+    method: 'POST', body: { type: 'fire' }, session: 'fan'
+  })).status, 404);
+  assert.equal((await api(`/api/players/${player.id}/comments`, {
+    method: 'POST', body: { body: 'Great player!' }, session: 'fan'
+  })).status, 404);
 
   const teamName = `Test Team ${Date.now()}`;
   const denied = await api('/api/teams', {
     method: 'POST', body: { name: teamName, description: 'Test squad', city: 'Vientiane' }, session: 'fan'
   });
   assert.equal(denied.status, 403);
+
+  for (const role of ['staff', 'admin', 'owner']) {
+    const privilegedTeam = await api('/api/teams', {
+      method: 'POST',
+      body: { name: `${role} Team ${Date.now()}`, description: 'Staff-created squad' },
+      session: role
+    });
+    assert.equal(privilegedTeam.status, 201, JSON.stringify(privilegedTeam.data));
+  }
 
   const request = await api('/api/team-requests', {
     method: 'POST',

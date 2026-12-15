@@ -125,22 +125,6 @@ create table if not exists players (
   created_at text not null
 );
 
-create table if not exists reactions (
-  player_id bigint not null references players(id) on delete cascade,
-  user_id bigint not null references users(id) on delete cascade,
-  type text not null check (type in ('like','love','fire','wow','sad')),
-  created_at text not null,
-  primary key (player_id, user_id)
-);
-
-create table if not exists comments (
-  id bigserial primary key,
-  player_id bigint not null references players(id) on delete cascade,
-  user_id bigint not null references users(id) on delete cascade,
-  body text not null,
-  created_at text not null
-);
-
 create table if not exists teams (
   id bigserial primary key,
   name citext not null unique,
@@ -174,7 +158,6 @@ create table if not exists team_requests (
 );
 
 create index if not exists idx_bookings_pitch_date on bookings(pitch_id, date);
-create index if not exists idx_comments_player on comments(player_id);
 create index if not exists idx_team_members_user on team_members(user_id);
 create index if not exists idx_sessions_user on sessions(user_id);
 create index if not exists idx_otp_phone_purpose on otp_codes(phone, purpose);
