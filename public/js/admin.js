@@ -1,0 +1,351 @@
+import {
+  state, api, h, frag, avatar, badge, statusBadge, roleBadge, pageHeader, emptyState,
+  signInPrompt, toast, formModal, confirmDialog, money, fmtDate, fmtDateTime,
+  isStaff, isAdmin, reloadView
+} from './core.js';
+import { t } from './i18n.js';
+
+const statCard = (icon, label, value) => h('div', { class: 'stat-card card' },
+  h('span', { class: 'stat-icon', 'aria-hidden': 'true' }, icon),
+  h('strong', {}, value),
+  h('span', { class: 'muted small' }, label)
+);
+
+function table(head, rows) {
+  return h('div', { class: 'table-wrap' },
+    h('table', { class: 'table' },
+      h('thead', {}, h('tr', {}, ...head.map((label) => h('th', {}, label)))),
+      h('tbody', {}, ...rows.map((cells) => h('tr', {}, ...cells.map((cell) => h('td', {}, cell)))))
+    )
+  );
+}
+
+const select = (value, options, onchange, label) => h('select', {
+  'aria-label': label, value, onchange: (event) => onchange(event.target.value)
+}, ...options.map((option) => h('option', { value: option, selected: option === value }, option)));
+
+export async function adminView(ctx) {
+  if (!state.me) return signInPrompt('Sign in to manage the club.');
+  if (!isStaff()) {
+    return h('div', { class: 'card center-card' },
+      emptyState('🔒', 'Staff only', 'You need a staff, admin or owner account to open the admin panel.',
+        h('a', { class: 'btn btn-primary', href: '#/profile' }, 'Go to my profile'))
+    );
+  }
+  const tab = ctx.query.get('tab') || 'overview';
+  const tabs = [
+    ['overview', '📊 Overview'],
+    ['products', '🛍️ Shop'],
+    ['pitches', '🏟️ Pitches'],
+    ['bookings', '📅 Bookings'],
+    ['orders', '📦 Orders'],
+    ['players', '⚽ Players'],
+    ...(isAdmin() ? [['users', '👥 Users']] : [])
+  ];
+  const active = tabs.some(([id]) => id === tab) ? tab : 'overview';
+
+  return frag(
+    pageHeader('Admin panel', t('{role} tools for shop, stadium, community and members.', { role: t(state.me.role) }),
+      h('a', { class: 'btn btn-ghost', href: '#/' }, 'Back to site')),
+    h('div', { class: 'segmented admin-tabs' }, ...tabs.map(([id, label]) =>
+      h('a', { class: id === active ? 'active' : '', href: `#/admin?tab=${id}` }, label)
+    )),
+    h('div', { class: 'admin-content' }, await renderTab(active))
+  );
+}
+
+async function renderTab(tab) {
+  if (tab === 'overview') return overviewTab();
+  if (tab === 'products') return productsTab();
+  if (tab === 'pitches') return pitchesTab();
+  if (tab === 'bookings') return bookingsTab();
+  if (tab === 'orders') return ordersTab();
+  if (tab === 'players') return playersTab();
+  if (tab === 'users') return usersTab();
+  return emptyState('🧭', 'Unknown tab');
+}
+
+/* ------------------------------- Overview ----------------------------- */
+
+async function overviewTab() {
+  const { stats } = await api('/api/admin/stats');
+  return frag(
+    h('div', { class: 'stats-grid' },
+      statCard('👥', 'Members', stats.users),
+      statCard('📦', 'Orders', stats.orders),
+      statCard('🏟️', 'Pitches', stats.pitches),
+      statCard('📅', 'Bookings', stats.bookings),
+      statCard('⚽', 'Players', stats.players),
+      statCard('👥', 'Teams', stats.teams),
+      statCard('🛍️', 'Products', stats.products),
+      statCard('💰', 'Revenue', money(stats.revenueCents))
+    ),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Needs attention'),
+      h('div', { class: 'attention-grid' },
+        h('a', { class: 'attention-item', href: '#/admin?tab=orders' }, h('strong', {}, stats.pendingOrders), h('span', {}, 'pending orders')),
+        h('a', { class: 'attention-item', href: '#/admin?tab=bookings' }, h('strong', {}, stats.upcomingBookings), h('span', {}, 'upcoming bookings')),
+        h('a', { class: 'attention-item', href: '#/admin?tab=products' }, h('strong', {}, stats.products), h('span', {}, 'products in the shop')),
+        h('a', { class: 'attention-item', href: '#/admin?tab=users' }, h('strong', {}, stats.users), h('span', {}, 'member accounts'))
+      )
+    )
+  );
+}
+
+/* -------------------------------- Shop -------------------------------- */
+
+async function productsTab() {
+  const { products } = await api('/api/products?all=1');
+
+  const openForm = (product = null) => formModal({
+    title: product ? `Edit ${product.name}` : 'New product',
+    submitLabel: product ? 'Save product' : 'Create product',
+    fields: [
+      { name: 'name', label: 'Product name', required: true, value: product?.name },
+      { name: 'description', label: 'Description', type: 'textarea', value: product?.description },
+      { name: 'price', label: 'Price (club currency)', type: 'number', min: 0, step: '0.01', required: true, value: product ? (product.priceCents / 100).toFixed(2) : '' },
+      { name: 'category', label: 'Category', value: product?.category || 'Gear' },
+      { name: 'image', label: 'Image (emoji or URL)', value: product?.image },
+      { name: 'stock', label: 'Stock', type: 'number', min: 0, value: product?.stock ?? 0 },
+      { name: 'active', label: 'Visible in shop', type: 'checkbox', value: product ? product.active : true }
+    ],
+    onSubmit: async (values) => {
+      const body = {
+        name: values.name, description: values.description, category: values.category,
+        image: values.image, stock: Number(values.stock), active: values.active,
+        priceCents: Math.round(Number(values.price) * 100)
+      };
+      if (product) await api(`/api/products/${product.id}`, { method: 'PATCH', body });
+      else await api('/api/products', { method: 'POST', body });
+      toast(product ? 'Product updated' : 'Product created', 'success');
+      reloadView();
+    }
+  });
+
+  const toggle = async (product) => {
+    try {
+      await api(`/api/products/${product.id}`, { method: 'PATCH', body: { active: !product.active } });
+      toast(product.active ? 'Product hidden from shop' : 'Product visible in shop', 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+
+  return frag(
+    h('div', { class: 'row between wrap' }, h('h2', {}, 'Shop products'), h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, '+ New product')),
+    products.length ? table(['Product', 'Category', 'Price', 'Stock', 'Status', 'Actions'], products.map((product) => [
+      h('div', { class: 'row' }, h('span', { class: 'mini-media' }, product.image || '🛍️'), h('strong', {}, product.name)),
+      product.category,
+      money(product.priceCents),
+      product.stock,
+      product.active ? badge('visible', 'green') : badge('hidden', 'grey'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openForm(product) }, 'Edit'),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => toggle(product) }, product.active ? 'Hide' : 'Show')
+      )
+    ])) : h('div', { class: 'card' }, emptyState('🛍️', 'No products', 'Create your first product.', h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, 'New product')))
+  );
+}
+
+/* ------------------------------- Pitches ------------------------------ */
+
+async function pitchesTab() {
+  const { pitches } = await api('/api/pitches?all=1');
+
+  const openForm = (pitch = null) => formModal({
+    title: pitch ? `Edit ${pitch.name}` : 'New pitch',
+    submitLabel: pitch ? 'Save pitch' : 'Create pitch',
+    fields: [
+      { name: 'name', label: 'Pitch name', required: true, value: pitch?.name },
+      { name: 'kind', label: 'Type', value: pitch?.kind || 'Football', placeholder: '11v11, 7v7, Futsal…' },
+      { name: 'surface', label: 'Surface', value: pitch?.surface || 'Grass' },
+      { name: 'price', label: 'Price per hour', type: 'number', min: 0, step: '0.01', required: true, value: pitch ? (pitch.pricePerHourCents / 100).toFixed(2) : '' },
+      { name: 'openHour', label: 'Opens (hour, 0-23)', type: 'number', min: 0, max: 23, value: pitch?.openHour ?? 6 },
+      { name: 'closeHour', label: 'Closes (hour, 1-24)', type: 'number', min: 1, max: 24, value: pitch?.closeHour ?? 23 },
+      { name: 'image', label: 'Image (emoji or URL)', value: pitch?.image },
+      { name: 'active', label: 'Open for booking', type: 'checkbox', value: pitch ? pitch.active : true }
+    ],
+    onSubmit: async (values) => {
+      const body = {
+        name: values.name, kind: values.kind, surface: values.surface, image: values.image,
+        openHour: Number(values.openHour), closeHour: Number(values.closeHour), active: values.active,
+        pricePerHourCents: Math.round(Number(values.price) * 100)
+      };
+      if (pitch) await api(`/api/pitches/${pitch.id}`, { method: 'PATCH', body });
+      else await api('/api/pitches', { method: 'POST', body });
+      toast(pitch ? 'Pitch updated' : 'Pitch created', 'success');
+      reloadView();
+    }
+  });
+
+  const toggle = async (pitch) => {
+    try {
+      await api(`/api/pitches/${pitch.id}`, { method: 'PATCH', body: { active: !pitch.active } });
+      toast(pitch.active ? 'Pitch closed' : 'Pitch opened', 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+
+  return frag(
+    h('div', { class: 'row between wrap' }, h('h2', {}, 'Stadium pitches'), h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, '+ New pitch')),
+    pitches.length ? table(['Pitch', 'Type', 'Price/hour', 'Hours', 'Status', 'Actions'], pitches.map((pitch) => [
+      h('div', { class: 'row' }, h('span', { class: 'mini-media' }, pitch.image || '🏟️'), h('strong', {}, pitch.name)),
+      `${pitch.kind} · ${pitch.surface}`,
+      money(pitch.pricePerHourCents),
+      `${pitch.openHour}:00 - ${pitch.closeHour}:00`,
+      pitch.active ? badge('open', 'green') : badge('closed', 'red'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openForm(pitch) }, 'Edit'),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => toggle(pitch) }, pitch.active ? 'Close' : 'Open')
+      )
+    ])) : h('div', { class: 'card' }, emptyState('🏟️', 'No pitches', 'Create your first pitch.', h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, 'New pitch')))
+  );
+}
+
+/* ------------------------------- Bookings ----------------------------- */
+
+async function bookingsTab() {
+  const { bookings } = await api('/api/bookings?all=1');
+  const statuses = ['pending', 'confirmed', 'completed', 'cancelled'];
+  const update = async (booking, status) => {
+    try {
+      await api(`/api/bookings/${booking.id}`, { method: 'PATCH', body: { status } });
+      toast(`Booking #${booking.id} set to ${status}`, 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  return frag(
+    h('h2', {}, 'All bookings'),
+    bookings.length ? table(['#', 'Pitch', 'Member', 'Date', 'Time', 'Total', 'Status'], bookings.map((booking) => [
+      `#${booking.id}`,
+      booking.pitchName,
+      booking.userName,
+      fmtDate(`${booking.date}T00:00:00`),
+      `${String(booking.startHour).padStart(2, '0')}:00 (${booking.hours}h)`,
+      money(booking.totalCents),
+      select(booking.status, statuses, (value) => update(booking, value), `Status for booking ${booking.id}`)
+    ])) : h('div', { class: 'card' }, emptyState('📅', 'No bookings yet', 'Bookings will appear here.'))
+  );
+}
+
+/* -------------------------------- Orders ------------------------------ */
+
+async function ordersTab() {
+  const { orders } = await api('/api/orders?all=1');
+  const statuses = ['pending', 'paid', 'shipped', 'completed', 'cancelled'];
+  const update = async (order, status) => {
+    if (status === 'cancelled' && !(await confirmDialog(`Cancel order #${order.id}? Stock will be returned.`, { confirmLabel: 'Cancel order', danger: true }))) {
+      reloadView();
+      return;
+    }
+    try {
+      await api(`/api/orders/${order.id}`, { method: 'PATCH', body: { status } });
+      toast(`Order #${order.id} set to ${status}`, 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  return frag(
+    h('h2', {}, 'All orders'),
+    orders.length ? table(['#', 'Customer', 'Items', 'Total', 'Placed', 'Status'], orders.map((order) => [
+      `#${order.id}`,
+      order.userName,
+      t('{count} item(s)', { count: order.items.reduce((n, item) => n + item.qty, 0) }),
+      money(order.totalCents),
+      fmtDateTime(order.createdAt),
+      select(order.status, statuses, (value) => update(order, value), `Status for order ${order.id}`)
+    ])) : h('div', { class: 'card' }, emptyState('📦', 'No orders yet', 'Shop orders will appear here.'))
+  );
+}
+
+/* ------------------------------- Players ------------------------------ */
+
+async function playersTab() {
+  const { players } = await api('/api/players');
+
+  const openForm = (player = null) => formModal({
+    title: player ? `Edit ${player.name}` : 'New player',
+    submitLabel: player ? 'Save player' : 'Create player',
+    fields: [
+      { name: 'name', label: 'Player name', required: true, value: player?.name },
+      { name: 'club', label: 'Club', value: player?.club },
+      { name: 'position', label: 'Position', value: player?.position },
+      { name: 'nationality', label: 'Nationality', value: player?.nationality },
+      { name: 'number', label: 'Shirt number', type: 'number', min: 0, max: 999, value: player?.number ?? '' },
+      { name: 'photo', label: 'Photo (emoji or URL)', value: player?.photo },
+      { name: 'bio', label: 'Bio', type: 'textarea', value: player?.bio }
+    ],
+    onSubmit: async (values) => {
+      if (player) await api(`/api/players/${player.id}`, { method: 'PATCH', body: values });
+      else await api('/api/players', { method: 'POST', body: values });
+      toast(player ? 'Player updated' : 'Player created', 'success');
+      reloadView();
+    }
+  });
+
+  const remove = async (player) => {
+    const ok = await confirmDialog(`Delete ${player.name} with their reactions and comments?`, { confirmLabel: 'Delete player', danger: true });
+    if (!ok) return;
+    try {
+      await api(`/api/players/${player.id}`, { method: 'DELETE' });
+      toast('Player deleted');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+
+  return frag(
+    h('div', { class: 'row between wrap' }, h('h2', {}, 'Player profiles'), h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, '+ New player')),
+    players.length ? table(['Player', 'Club', 'Position', 'Reactions', 'Comments', 'Actions'], players.map((player) => [
+      h('div', { class: 'row' }, h('span', { class: 'mini-media' }, player.photo || '⚽'), h('strong', {}, player.name)),
+      player.club || '—',
+      player.position || '—',
+      player.total || 0,
+      player.commentCount || 0,
+      h('div', { class: 'row' },
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openForm(player) }, 'Edit'),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => remove(player) }, 'Delete')
+      )
+    ])) : h('div', { class: 'card' }, emptyState('⚽', 'No players', 'Add the first player profile.', h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, 'New player')))
+  );
+}
+
+/* -------------------------------- Users ------------------------------- */
+
+async function usersTab() {
+  const { users } = await api('/api/admin/users');
+  const me = state.me;
+  const roles = ['user', 'staff', 'admin', 'owner'];
+
+  const setRole = async (user, role) => {
+    try {
+      await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { role } });
+      toast(`${user.displayName} is now ${role}`, 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const toggleStatus = async (user) => {
+    const status = user.status === 'active' ? 'blocked' : 'active';
+    if (status === 'blocked' && !(await confirmDialog(`Block ${user.displayName}? They will be signed out.`, { confirmLabel: 'Block account', danger: true }))) return;
+    try {
+      await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { status } });
+      toast(`${user.displayName} is now ${status}`, 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const canManageStatus = (user) => user.id !== me.id && user.role !== 'owner' &&
+    (me.role === 'owner' || ['user', 'staff'].includes(user.role));
+
+  return frag(
+    h('h2', {}, 'Member accounts'),
+    table(['Member', 'Email', 'Role', 'Status', 'Joined', 'Actions'], users.map((user) => [
+      h('div', { class: 'row' }, avatar(user.avatar, user.displayName, 'sm'), h('strong', {}, user.displayName), h('span', { class: 'muted small' }, `@${user.username}`)),
+      user.email,
+      me.role === 'owner' && user.id !== me.id && user.role !== 'owner'
+        ? select(user.role, roles, (value) => setRole(user, value), `Role for ${user.displayName}`)
+        : roleBadge(user.role),
+      statusBadge(user.status),
+      fmtDate(user.createdAt),
+      canManageStatus(user)
+        ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => toggleStatus(user) }, user.status === 'active' ? 'Block' : 'Unblock')
+        : h('span', { class: 'muted small' }, '—')
+    ]))
+  );
+}

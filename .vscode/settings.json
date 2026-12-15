@@ -1,0 +1,12 @@
+{
+  "editor.formatOnSave": false,
+  "files.eol": "\n",
+  "files.associations": {
+    "*.webmanifest": "json"
+  },
+  "js/ts.implicitProjectConfig.checkJs": true,
+  "search.exclude": {
+    "data/**": true,
+    "node_modules/**": true
+  }
+}

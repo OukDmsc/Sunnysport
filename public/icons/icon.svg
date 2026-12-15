@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sunny Sport Club">
+  <rect width="512" height="512" rx="112" fill="#10243f"/>
+  <g stroke="#f6b01b" stroke-width="20" stroke-linecap="round">
+    <line x1="256" y1="64" x2="256" y2="108"/>
+    <line x1="256" y1="332" x2="256" y2="376"/>
+    <line x1="88" y1="220" x2="132" y2="220"/>
+    <line x1="380" y1="220" x2="424" y2="220"/>
+    <line x1="138" y1="102" x2="169" y2="133"/>
+    <line x1="343" y1="307" x2="374" y2="338"/>
+    <line x1="374" y1="102" x2="343" y2="133"/>
+    <line x1="169" y1="307" x2="138" y2="338"/>
+  </g>
+  <circle cx="256" cy="220" r="86" fill="#f6b01b"/>
+  <circle cx="256" cy="220" r="58" fill="#ffd25e"/>
+  <rect x="96" y="372" width="320" height="84" rx="16" fill="#1f9d55"/>
+  <rect x="110" y="386" width="292" height="56" rx="8" fill="none" stroke="#fffaf0" stroke-width="5"/>
+  <line x1="256" y1="386" x2="256" y2="442" stroke="#fffaf0" stroke-width="5"/>
+  <circle cx="256" cy="414" r="22" fill="none" stroke="#fffaf0" stroke-width="5"/>
+</svg>
