@@ -1,3 +1,5 @@
+import { identityFor } from './role-design.js';
+
 const KEY = 'sunny_accent';
 const BG_KEY = 'sunny_workspace_bg';
 
@@ -81,19 +83,14 @@ export function applyAccountTheme(user) {
   if (!document.body) return;
   const role = ['dev', 'owner', 'admin', 'staff', 'user'].includes(user?.role) ? user.role : 'user';
   const membership = ['bronze', 'silver', 'gold', 'diamond'].includes(user?.membership?.id) ? user.membership.id : 'standard';
+  const identity = identityFor(user);
   document.body.dataset.accountRole = role;
   document.body.dataset.membership = membership;
-
-  const roleAccents = {
-    dev: '#087c91', owner: '#987000', admin: '#2563eb', staff: '#16803f', user: '#d9a441'
-  };
-  const membershipAccents = {
-    standard: '#d9a441', bronze: '#8c4f30', silver: '#5d7084', gold: '#987000', diamond: '#087c91'
-  };
-  const accent = membershipAccents[membership] || roleAccents[role] || roleAccents.user;
+  document.body.dataset.identity = identity.key;
   const root = document.documentElement;
-  root.style.setProperty('--account-accent', accent);
-  root.style.setProperty('--account-accent-soft', mix(accent, '#ffffff', 0.88));
+  root.style.setProperty('--identity-accent', identity.accent);
+  root.style.setProperty('--identity-tint', mix(identity.accent, '#ffffff', 0.9));
+  root.style.setProperty('--identity-font', identity.font);
 }
 
 export function initTheme() {

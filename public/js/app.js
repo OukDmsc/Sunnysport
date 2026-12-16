@@ -1,7 +1,8 @@
 import {
   state, loadConfig, loadMe, refreshCart, api, h, frag, avatar, money, badge, statusBadge,
   roleBadge, pageHeader, emptyState, signInPrompt, loadingBlock, errorBlock, toast, formModal,
-  openModal, confirmDialog, navigate, productCard, playerCard, teamCard, isStaff, isAdmin, fmtDate
+  openModal, confirmDialog, navigate, productCard, playerCard, teamCard, isStaff, isAdmin, fmtDate,
+  setCurrentUser, startSessionRefresh
 } from './core.js';
 import { getLang, setLang, nextLang, t } from './i18n.js';
 import { initTheme } from './theme.js';
@@ -12,6 +13,7 @@ import { playersView, playerView, teamsView, teamView } from './community.js';
 import { profileView } from './profile.js';
 import { adminView } from './admin.js';
 import { mountAI, openAI } from './ai.js';
+import { identityFor, roleIcon } from './role-design.js';
 
 const routes = [
   [/^\/$/, homeView],
@@ -69,6 +71,7 @@ function renderHeader() {
         state.me
           ? h('a', { class: 'user-chip', href: '#/profile' },
               avatar(state.me.avatar, state.me.displayName, 'sm'),
+              roleIcon(identityFor(state.me), 'role-icon role-icon-sm'),
               h('span', { class: 'user-name' }, state.me.displayName)
             )
           : h('div', { class: 'auth-links' },
@@ -90,11 +93,17 @@ const bottomItems = [
 
 function renderBottomNav() {
   const path = currentPath();
+  const items = state.me && isStaff()
+    ? [...bottomItems, { href: '/admin', icon: 'workspace', label: identityFor(state.me).navLabel, match: (current) => current.startsWith('/admin') }]
+    : bottomItems;
   document.getElementById('bottom-nav').replaceChildren(
-    ...bottomItems.map((item) => h('a', {
+    ...items.map((item) => h('a', {
       class: `bottom-link${item.match(path) ? ' active' : ''}`,
       href: `#${item.href}`
-    }, h('span', { class: 'bottom-icon', 'aria-hidden': 'true' }, item.icon), h('span', {}, item.label)))
+    }, item.icon === 'workspace'
+      ? roleIcon(identityFor(state.me), 'role-icon bottom-icon')
+      : h('span', { class: 'bottom-icon', 'aria-hidden': 'true' }, item.icon),
+    h('span', {}, item.label)))
   );
 }
 
@@ -167,6 +176,7 @@ const qrCard = (src, label) => h('figure', { class: 'qr-card' },
 );
 
 function showWelcome(user) {
+  const identity = identityFor(user);
   const overlay = h('div', { class: 'welcome-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-live': 'polite' });
   const close = () => {
     if (!overlay.isConnected) return;
@@ -177,9 +187,11 @@ function showWelcome(user) {
   const onKey = (event) => { if (event.key === 'Escape') close(); };
   overlay.append(h('div', { class: 'welcome-card' },
     h('img', { src: '/icons/club-logo.png', alt: '', class: 'welcome-logo' }),
-    h('p', { class: 'eyebrow' }, 'Sunny Sport Club'),
+    h('div', { class: 'welcome-identity', style: { '--identity-accent': identity.accent } },
+      roleIcon(identity), h('span', {}, identity.label)
+    ),
     h('h2', {}, t('Welcome, {name}!', { name: user.displayName })),
-    h('p', { class: 'muted' }, t('You are signed in as {role}.', { role: t(user.role) })),
+    h('p', { class: 'muted' }, identity.welcome),
     h('button', { class: 'btn btn-primary', type: 'button', onclick: close }, "Let's play")
   ));
   document.addEventListener('keydown', onKey);
@@ -350,7 +362,7 @@ function loginView() {
         method: 'POST',
         body: { emailOrUsername: fd.get('emailOrUsername'), password: fd.get('password') }
       });
-      state.me = data.user;
+      setCurrentUser(data.user, { broadcast: true });
       await refreshCart();
       showWelcome(data.user);
       toast(t('Welcome back, {name}!', { name: data.user.displayName }), 'success');
@@ -395,7 +407,7 @@ function registerView() {
           password: fd.get('password')
         }
       });
-      state.me = data.user;
+      setCurrentUser(data.user, { broadcast: true });
       await refreshCart();
       showWelcome(data.user);
       toast('Welcome to Sunny Sport Club! ☀', 'success');
@@ -539,6 +551,8 @@ async function boot() {
   window.addEventListener('sunny:chrome', renderChrome);
   window.addEventListener('sunny:reload', render);
   window.addEventListener('sunny:lang', () => { applyStaticTranslations(); renderChrome(); render(); });
+  window.addEventListener('sunny:identity-change', renderChrome);
+  startSessionRefresh();
   await render();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     const register = () => navigator.serviceWorker.register('/sw.js').catch(() => {});

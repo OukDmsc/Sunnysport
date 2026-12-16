@@ -1,8 +1,9 @@
 import {
-  state, api, h, frag, avatar, badge, roleBadge, pageHeader, signInPrompt, toast,
-  navigate, refreshChrome, reloadView, fmtDate, isStaff, loadMe
+  state, api, h, frag, avatar, badge, accountIdentityBadge, pageHeader, signInPrompt, toast,
+  navigate, refreshChrome, reloadView, fmtDate, isStaff, loadMe, setCurrentUser
 } from './core.js';
 import { t } from './i18n.js';
+import { roleIcon } from './role-design.js';
 
 import {
   applyAccent, resetAccent, currentAccent, PRESETS,
@@ -81,7 +82,7 @@ export async function profileView() {
 
   const logout = async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* already signed out */ }
-    state.me = null;
+    setCurrentUser(null, { broadcast: true });
     state.cart = null;
     refreshChrome();
     toast('Signed out');
@@ -149,7 +150,7 @@ export async function profileView() {
           favoriteClub: fd.get('favoriteClub'), bio: fd.get('bio')
         }
       });
-      state.me = data.user;
+      setCurrentUser(data.user, { notify: false });
       refreshChrome();
       toast('Profile updated', 'success');
       reloadView();
@@ -171,7 +172,7 @@ export async function profileView() {
         method: 'PATCH',
         body: { facebook: fd.get('facebook'), tiktok: fd.get('tiktok'), telegram: fd.get('telegram') }
       });
-      state.me = data.user;
+      setCurrentUser(data.user, { notify: false });
       toast('Social links saved', 'success');
       reloadView();
     } catch (err) { toast(err.message, 'error'); }
@@ -209,7 +210,7 @@ export async function profileView() {
     const current = tier.id === currentTierId;
     return h('article', { class: `membership-tier tier-${tier.id}${current ? ' is-current' : ''}` },
       h('div', { class: 'row between' },
-        h('span', { class: 'membership-icon', 'aria-hidden': 'true' }, tier.icon),
+        roleIcon(tier.id, 'role-icon membership-icon'),
         current ? badge('Current tier', membershipTone[tier.id]) : null
       ),
       h('h3', {}, tier.name),
@@ -226,7 +227,7 @@ export async function profileView() {
       h('div', { class: 'profile-hero-info' },
         h('div', { class: 'row wrap' },
           h('h1', {}, me.displayName),
-          roleBadge(me.role),
+          accountIdentityBadge(me),
           me.status !== 'active' ? badge(me.status, 'red') : null,
           me.membership ? badge(`${me.membership.icon || ''} ${me.membership.name} · ${me.membership.discountPercent}% discount`, me.membership.id) : badge('Standard · no discount', 'grey')
         ),

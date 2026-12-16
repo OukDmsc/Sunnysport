@@ -1,5 +1,5 @@
 import { all, get, run } from '../db.js';
-import { ApiError, idParam, oneOf, password, rateLimit, requireRole, route } from '../lib.js';
+import { ApiError, idParam, oneOf, password, rateLimit, requireAnyRole, requireRole, route } from '../lib.js';
 import { MEMBERSHIP_TIERS, membershipTier } from '../membership.js';
 import { hashPassword } from '../security.js';
 import { sendTelegramAlert, telegramConfigured } from '../telegram.js';
@@ -73,13 +73,13 @@ async function sendTestTelegram(ctx) {
 }
 
 async function provisionUser(ctx) {
-  requireRole(ctx.user, 'admin');
+  requireAnyRole(ctx.user, ['admin', 'owner']);
   const name = username(ctx.body.username);
   const pw = password(ctx.body.password);
   const role = oneOf(ctx.body.role, 'Role', ['staff', 'admin', 'owner', 'dev']);
 
-  const fullPrivilege = ['dev', 'owner', 'admin'].includes(ctx.user.role);
-  if (!fullPrivilege) throw new ApiError(403, 'You cannot create privileged accounts.');
+  const allowedRoles = ctx.user.role === 'owner' ? ['staff', 'admin', 'owner', 'dev'] : ['staff'];
+  if (!allowedRoles.includes(role)) throw new ApiError(403, 'You cannot create an account with that role.');
 
   const exists = await get('SELECT 1 FROM users WHERE username = ?', name);
   if (exists) throw new ApiError(409, 'That username is already registered.');
@@ -92,17 +92,26 @@ async function provisionUser(ctx) {
 }
 
 async function listUsers(ctx) {
-  requireRole(ctx.user, 'admin');
+  requireAnyRole(ctx.user, ['admin', 'owner', 'dev']);
   const q = String(ctx.query.get('q') || '').trim();
   const rows = q
-    ? await all('SELECT * FROM users WHERE username ILIKE ? OR email ILIKE ? OR display_name ILIKE ? ORDER BY id LIMIT 300',
-        `%${q}%`, `%${q}%`, `%${q}%`)
+    ? ctx.user.role === 'dev'
+      ? await all('SELECT * FROM users WHERE username ILIKE ? OR display_name ILIKE ? ORDER BY id LIMIT 300', `%${q}%`, `%${q}%`)
+      : await all('SELECT * FROM users WHERE username ILIKE ? OR email ILIKE ? OR display_name ILIKE ? ORDER BY id LIMIT 300',
+          `%${q}%`, `%${q}%`, `%${q}%`)
     : await all('SELECT * FROM users ORDER BY id LIMIT 300');
-  return { users: rows.map(userOut) };
+  const users = ctx.user.role === 'dev'
+    ? rows.map((user) => ({
+        id: user.id, username: user.username, displayName: user.display_name,
+        role: user.role, status: user.status, membership: membershipTier(user.membership_tier),
+        createdAt: user.created_at
+      }))
+    : rows.map(userOut);
+  return { users };
 }
 
 async function updateUser(ctx) {
-  requireRole(ctx.user, 'admin');
+  requireAnyRole(ctx.user, ['admin', 'owner']);
   const target = await get('SELECT * FROM users WHERE id = ?', idParam(ctx.params.id));
   if (!target) throw new ApiError(404, 'User not found.');
 
@@ -110,14 +119,21 @@ async function updateUser(ctx) {
     const role = oneOf(ctx.body.role, 'Role', ['user', 'staff', 'admin', 'owner', 'dev']);
     if (target.id === ctx.user.id) throw new ApiError(400, 'You cannot change your own role.');
 
-    if (!['dev', 'owner', 'admin'].includes(ctx.user.role)) {
-      throw new ApiError(403, 'You cannot assign roles.');
+    const permittedTargets = ctx.user.role === 'owner'
+      ? ['user', 'staff', 'admin', 'owner', 'dev']
+      : ['user', 'staff'];
+    if (!permittedTargets.includes(role)) throw new ApiError(403, 'You cannot assign that role.');
+    if (ctx.user.role === 'admin' && !['user', 'staff'].includes(target.role)) {
+      throw new ApiError(403, 'Admins can only change User or Staff accounts.');
     }
     await run('UPDATE users SET role = ? WHERE id = ?', role, target.id);
   }
 
   if (ctx.body.membershipTier !== undefined) {
     if (target.id === ctx.user.id) throw new ApiError(400, 'You can only assign a membership tier to another account.');
+    if (ctx.user.role === 'admin' && !['user', 'staff'].includes(target.role)) {
+      throw new ApiError(403, 'Admins can only change membership for User or Staff accounts.');
+    }
     const tier = oneOf(ctx.body.membershipTier, 'Membership tier', ['none', ...MEMBERSHIP_TIERS.map((item) => item.id)]);
     await run('UPDATE users SET membership_tier = ? WHERE id = ?', tier, target.id);
   }
@@ -125,8 +141,8 @@ async function updateUser(ctx) {
   if (ctx.body.status !== undefined) {
     const status = oneOf(ctx.body.status, 'Status', ['active', 'blocked']);
     if (target.id === ctx.user.id) throw new ApiError(400, 'You cannot block your own account.');
-    if (!['dev', 'owner', 'admin'].includes(ctx.user.role)) {
-      throw new ApiError(403, 'You cannot change account status.');
+    if (ctx.user.role === 'admin' && !['user', 'staff'].includes(target.role)) {
+      throw new ApiError(403, 'Admins can only change User or Staff accounts.');
     }
     await run('UPDATE users SET status = ? WHERE id = ?', status, target.id);
     if (status === 'blocked') await run('DELETE FROM sessions WHERE user_id = ?', target.id);
@@ -140,7 +156,7 @@ export const adminRoutes = [
   route('GET', '/api/admin/activity', activity, 'staff'),
   route('GET', '/api/admin/telegram', telegramStatus, 'staff'),
   route('POST', '/api/admin/telegram/test', sendTestTelegram, 'staff'),
-  route('GET', '/api/admin/users', listUsers, 'admin'),
-  route('POST', '/api/admin/users', provisionUser, 'admin'),
-  route('PATCH', '/api/admin/users/:id', updateUser, 'admin')
+  route('GET', '/api/admin/users', listUsers),
+  route('POST', '/api/admin/users', provisionUser),
+  route('PATCH', '/api/admin/users/:id', updateUser)
 ];

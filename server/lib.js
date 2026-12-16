@@ -12,7 +12,7 @@ export class ApiError extends Error {
 
 export const SESSION_COOKIE = 'sunny_session';
 export const SESSION_DAYS = 30;
-export const ROLE_RANK = { user: 0, staff: 1, admin: 2, owner: 3, dev: 4 };
+export const ROLE_RANK = { user: 0, staff: 1, admin: 2, dev: 2, owner: 3 };
 
 export const route = (method, path, handler, auth = null) => ({
   method,
@@ -143,6 +143,11 @@ export async function sessionUser(req) {
 export function requireRole(user, role) {
   if (!user) throw new ApiError(401, 'Please sign in first.');
   if ((ROLE_RANK[user.role] ?? -1) < ROLE_RANK[role]) throw new ApiError(403, 'You do not have permission for this action.');
+}
+
+export function requireAnyRole(user, roles) {
+  if (!user) throw new ApiError(401, 'Please sign in first.');
+  if (!roles.includes(user.role)) throw new ApiError(403, 'You do not have permission for this action.');
 }
 
 export const selfUser = (u) => u && {

@@ -155,6 +155,7 @@ test('register, session, profile update and logout', async () => {
   assert.equal(diamondUpdate.data.user.membership.id, 'diamond');
   const meAfterTier = await api('/api/auth/me', { session: 'new' });
   assert.equal(meAfterTier.data.user.membership.id, 'diamond');
+  assert.equal((await api('/api/admin/users', { session: 'new' })).status, 403);
 
   const out = await api('/api/auth/logout', { method: 'POST', session: 'new' });
   assert.equal(out.status, 200);
@@ -504,12 +505,18 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   const list = await api('/api/admin/users', { session: 'owner' });
   assert.equal(list.status, 200);
   const target = list.data.users.find((u) => u.username === 'fan');
+  await login('fan-role-refresh', 'fan', 'SunnyFan123!');
   assert.equal(target.membership, null);
   const staffTierDenied = await api(`/api/admin/users/${target.id}`, {
     method: 'PATCH', body: { membershipTier: 'diamond' }, session: 'staff'
   });
   assert.equal(staffTierDenied.status, 403);
   const adminUser = list.data.users.find((user) => user.username === 'admin');
+  const ownerTarget = list.data.users.find((user) => user.username === 'owner');
+  const adminOwnerTierDenied = await api(`/api/admin/users/${ownerTarget.id}`, {
+    method: 'PATCH', body: { membershipTier: 'diamond' }, session: 'admin'
+  });
+  assert.equal(adminOwnerTierDenied.status, 403);
   const adminSelfTierDenied = await api(`/api/admin/users/${adminUser.id}`, {
     method: 'PATCH', body: { membershipTier: 'silver' }, session: 'admin'
   });
@@ -531,13 +538,17 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   });
   assert.equal(promoted.status, 200);
   assert.equal(promoted.data.user.role, 'staff');
-  await api(`/api/admin/users/${target.id}`, { method: 'PATCH', body: { role: 'user' }, session: 'owner' });
+  const refreshedRole = await api('/api/auth/me', { session: 'fan-role-refresh' });
+  assert.equal(refreshedRole.data.user.role, 'staff');
+  const demoted = await api(`/api/admin/users/${target.id}`, { method: 'PATCH', body: { role: 'user' }, session: 'owner' });
+  assert.equal(demoted.status, 200);
+  const refreshedDowngrade = await api('/api/auth/me', { session: 'fan-role-refresh' });
+  assert.equal(refreshedDowngrade.data.user.role, 'user');
 
-  const fullPrivilegeAdmin = await api(`/api/admin/users/${target.id}`, {
+  const deniedAdminEscalation = await api(`/api/admin/users/${target.id}`, {
     method: 'PATCH', body: { role: 'admin' }, session: 'admin'
   });
-  assert.equal(fullPrivilegeAdmin.status, 200);
-  await api(`/api/admin/users/${target.id}`, { method: 'PATCH', body: { role: 'user' }, session: 'admin' });
+  assert.equal(deniedAdminEscalation.status, 403);
 
   const { hashPassword } = await import('../server/security.js');
   await query(`INSERT INTO users
@@ -548,8 +559,17 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   const devStaff = await api('/api/admin/users', {
     method: 'POST', body: { username: 'devstaff', password: 'TestStaff123!', role: 'staff' }, session: 'testdev'
   });
-  assert.equal(devStaff.status, 200, JSON.stringify(devStaff.data));
-  assert.equal(devStaff.data.user.email, null);
+  assert.equal(devStaff.status, 403);
+  const devDirectory = await api('/api/admin/users', { session: 'testdev' });
+  assert.equal(devDirectory.status, 200);
+  const listedFan = devDirectory.data.users.find((user) => user.username === 'fan');
+  assert.ok(listedFan);
+  assert.equal(listedFan.email, undefined);
+  assert.equal(listedFan.password_hash, undefined);
+  const devRoleChange = await api(`/api/admin/users/${listedFan.id}`, {
+    method: 'PATCH', body: { role: 'staff' }, session: 'testdev'
+  });
+  assert.equal(devRoleChange.status, 403);
 
   const ownerStaff = await api('/api/admin/users', {
     method: 'POST', body: { username: 'ownerdev', password: 'TestDev123!', role: 'dev' }, session: 'owner'
@@ -558,15 +578,36 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   assert.equal(ownerStaff.data.user.role, 'dev');
 
   const adminStaff = await api('/api/admin/users', {
-    method: 'POST', body: { username: 'adminowner', password: 'TestOwner123!', role: 'owner' }, session: 'admin'
+    method: 'POST', body: { username: 'adminstaff2', password: 'TestStaff123!', role: 'staff' }, session: 'admin'
   });
   assert.equal(adminStaff.status, 200, JSON.stringify(adminStaff.data));
-  assert.equal(adminStaff.data.user.role, 'owner');
+  assert.equal(adminStaff.data.user.role, 'staff');
+  const adminPrivilegedCreate = await api('/api/admin/users', {
+    method: 'POST', body: { username: 'adminowner', password: 'TestOwner123!', role: 'owner' }, session: 'admin'
+  });
+  assert.equal(adminPrivilegedCreate.status, 403);
 
   const staffCreate = await api('/api/admin/users', {
     method: 'POST', body: { username: 'deniedstaff', password: 'TestStaff123!', role: 'staff' }, session: 'staff'
   });
   assert.equal(staffCreate.status, 403);
+});
+
+test('role design defines nine visual identities without membership privilege escalation', async () => {
+  const { ROLE_IDENTITIES, identityFor, workspaceTabsFor } = await import('../public/js/role-design.js');
+  assert.equal(Object.keys(ROLE_IDENTITIES).length, 9);
+  assert.equal(new Set(Object.values(ROLE_IDENTITIES).map((identity) => identity.accent)).size, 9);
+  for (const identity of Object.values(ROLE_IDENTITIES)) {
+    assert.ok(identity.label);
+    assert.ok(identity.icon);
+    assert.match(identity.accent, /^#[0-9A-F]{6}$/i);
+  }
+  assert.equal(identityFor({ role: 'user', membership: { id: 'diamond' } }).key, 'diamond');
+  assert.equal(identityFor({ role: 'admin', membership: { id: 'diamond' } }).key, 'admin');
+  assert.equal(identityFor({ role: 'user', membership: null }).key, 'user');
+  assert.ok(workspaceTabsFor({ role: 'dev' }).includes('system'));
+  assert.ok(workspaceTabsFor({ role: 'dev' }).includes('users'));
+  assert.ok(workspaceTabsFor({ role: 'owner' }).includes('users'));
 });
 
 test('AI helper answers locally without an API key, in English and Khmer', async () => {

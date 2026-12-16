@@ -20,6 +20,9 @@
   --shadow-lg: 0 24px 60px rgba(35, 9, 9, .18);
   --header-h: 68px;
   --max: 1180px;
+  --identity-accent: #64748b;
+  --identity-tint: #f1f3f5;
+  --identity-font: ui-sans-serif, system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -306,15 +309,38 @@ h3 { font-size: 1.05rem; }
 .profile-signout { min-height: 34px; padding: .35rem .7rem; font-size: .78rem; color: var(--muted); border-color: transparent; }
 .profile-signout:hover { color: #9a2d2d; border-color: #e5b9b9; }
 
-body[data-account-role="dev"] .app { --account-font: Georgia, "Times New Roman", serif; }
-body[data-account-role="owner"] .app { --account-font: Georgia, "Times New Roman", serif; }
-body[data-account-role="admin"] .app { --account-font: "Segoe UI", sans-serif; }
-body[data-account-role="staff"] .app { --account-font: "Trebuchet MS", sans-serif; }
-body[data-account-role="dev"] .app h1,
-body[data-account-role="owner"] .app h1,
-body[data-account-role="dev"] .app h2,
-body[data-account-role="owner"] .app h2 { font-family: var(--account-font); }
-body[data-membership="diamond"] .profile-hero { box-shadow: 0 12px 34px color-mix(in srgb, var(--account-accent) 16%, transparent); }
+.role-icon { width: 20px; height: 20px; flex: 0 0 20px; stroke: currentColor; }
+.role-icon-sm { width: 16px; height: 16px; flex-basis: 16px; }
+.identity-badge-content { display: inline-flex; align-items: center; gap: .35rem; }
+.workspace-identity { display: flex; align-items: center; gap: .75rem; margin: .2rem 0 1rem; padding: .8rem 1rem; border: 1px solid color-mix(in srgb, var(--identity-accent) 24%, white); border-left: 4px solid var(--identity-accent); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--identity-accent) 6%, white); }
+.workspace-identity > div { display: flex; flex-direction: column; }
+.workspace-identity > .role-icon { color: var(--identity-accent); }
+.workspace-identity strong { color: var(--identity-accent); font-family: var(--identity-font); }
+.page-head h1 { font-family: var(--identity-font); }
+.profile-hero h1, .profile-membership-bottom h2 { font-family: var(--identity-font); }
+.admin-tabs a.active { background: var(--identity-accent); border-color: var(--identity-accent); color: #fff; }
+.welcome-identity { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; color: var(--identity-accent); font-weight: 750; }
+.identity-badge-content .role-icon { width: 15px; height: 15px; flex-basis: 15px; }
+.badge-role-user, .badge-membership-user { background: #e8edf2; color: #334155; }
+.badge-membership-bronze { background: #f6e5d9; color: #713e25; }
+.badge-membership-silver { background: #e8eef3; color: #465769; }
+.badge-membership-gold { background: #fff0bd; color: #765800; }
+.badge-membership-diamond { background: #dff7fb; color: #076679; }
+.badge-role-dev { background: #eee8ff; color: #5b21b6; }
+.badge-role-owner { background: #fff0bd; color: #765800; }
+.badge-role-admin { background: #fbe4e4; color: #922b2b; }
+.badge-role-staff { background: #e4f4e9; color: #17613a; }
+.system-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .8rem; }
+.system-status-grid .card { border-top: 3px solid var(--identity-accent); }
+
+body[data-identity] .nav-link.active { background: var(--identity-accent); color: #fff; }
+body[data-identity] .bottom-link.active { color: var(--identity-accent); background: var(--identity-tint); }
+body[data-identity] .btn-primary { background: var(--identity-accent); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--identity-accent) 72%, #111); }
+body[data-identity] .btn-primary:hover:not(:disabled) { box-shadow: 0 5px 0 color-mix(in srgb, var(--identity-accent) 72%, #111); }
+body[data-identity] .quick-tile:hover { border-color: var(--identity-accent); }
+body[data-identity="owner"] .workspace-identity { background: #211a0d; border-color: #6f5519; color: #fff; }
+body[data-identity="owner"] .workspace-identity .muted { color: #e5dcc3; }
+body[data-identity="diamond"] .profile-hero { box-shadow: 0 12px 34px color-mix(in srgb, var(--identity-accent) 16%, transparent); }
 body[data-membership="diamond"] .membership-tier.is-current { animation: premiumPulse 3.2s ease-in-out infinite; }
 body[data-membership="gold"] .membership-tier.is-current { box-shadow: 0 8px 22px rgba(152, 112, 0, .12); }
 body[data-membership="silver"] .membership-tier.is-current { box-shadow: 0 8px 22px rgba(93, 112, 132, .10); }
@@ -331,6 +357,7 @@ body[data-membership="bronze"] .membership-tier.is-current { box-shadow: 0 8px 2
 .tier-silver { --tier-color: #5d7084; --tier-bg: #f3f7fa; }
 .tier-gold { --tier-color: #987000; --tier-bg: #fff9e8; }
 .tier-diamond { --tier-color: #087c91; --tier-bg: #edfbfd; }
+.membership-icon { color: var(--tier-color); }
 .badge-bronze { background: #f6e5d9; color: #713e25; }
 .badge-silver { background: #e8eef3; color: #465769; }
 .badge-gold { background: #fff0bd; color: #765800; }
@@ -479,6 +506,7 @@ body.modal-open { overflow: hidden; }
   .product-media { font-size: 2.4rem; }
   .profile-grid { grid-template-columns: minmax(0, 1fr); }
   .profile-hero { align-items: flex-start; }
+  .workspace-identity { align-items: flex-start; }
   .membership-tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profile-signout-row { justify-content: center; }
   .membership-tier { min-width: 0; min-height: 170px; }

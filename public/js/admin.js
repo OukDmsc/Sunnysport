@@ -1,9 +1,10 @@
 import {
   state, api, h, frag, avatar, badge, statusBadge, roleBadge, pageHeader, emptyState,
   signInPrompt, toast, formModal, confirmDialog, money, fmtDate, fmtDateTime,
-  hourLabel, isStaff, isAdmin, reloadView
+  hourLabel, isStaff, isAdmin, canManageAccounts, canViewAccounts, reloadView, broadcastSessionRefresh, setCurrentUser
 } from './core.js';
 import { t } from './i18n.js';
+import { identityFor, roleIcon, workspaceTabsFor } from './role-design.js';
 
 const statCard = (icon, label, value) => h('div', { class: 'stat-card card' },
   h('span', { class: 'stat-icon', 'aria-hidden': 'true' }, icon),
@@ -36,27 +37,31 @@ export async function adminView(ctx) {
     );
   }
   const tab = ctx.query.get('tab') || 'overview';
-  const tabs = [
-    ['overview', '📊 Overview'],
-    ['products', '🛍️ Shop'],
-    ['pitches', '🏟️ Pitches'],
-    ['bookings', '📅 Bookings'],
-    ['orders', '📦 Orders'],
-    ['alerts', '🔔 Alerts'],
-    ['players', '⚽ Players'],
-    ['team-requests', '📝 Team requests'],
-    ...(isAdmin() ? [['users', '👥 Users']] : [])
-  ];
+  const identity = identityFor(state.me);
+  const tabLabels = {
+    overview: 'Overview', products: 'Shop', pitches: 'Pitches', bookings: 'Bookings',
+    orders: 'Orders', alerts: 'Alerts', players: 'Players',
+    'team-requests': 'Team requests', users: 'Users', system: 'Technical status'
+  };
+  const tabs = workspaceTabsFor(state.me)
+    .filter((id) => id !== 'users' || canViewAccounts())
+    .map((id) => [id, tabLabels[id]]);
   const active = tabs.some(([id]) => id === tab) ? tab : 'overview';
 
-  return frag(
-    pageHeader('Admin panel', t('{role} tools for shop, stadium, community and members.', { role: t(state.me.role) }),
+  const view = frag(
+    pageHeader(identity.navLabel, identity.description,
       h('a', { class: 'btn btn-ghost', href: '#/' }, 'Back to site')),
+    h('div', { class: `workspace-identity identity-${identity.key}`, style: { '--identity-accent': identity.accent } },
+      roleIcon(identity),
+      h('div', {}, h('strong', {}, identity.label), h('span', { class: 'muted small' }, identity.welcome))
+    ),
     h('div', { class: 'segmented admin-tabs' }, ...tabs.map(([id, label]) =>
       h('a', { class: id === active ? 'active' : '', href: `#/admin?tab=${id}` }, label)
     )),
     h('div', { class: 'admin-content' }, await renderTab(active))
   );
+  requestAnimationFrame(() => document.querySelector('.admin-tabs a.active')?.scrollIntoView({ block: 'nearest', inline: 'center' }));
+  return view;
 }
 
 async function renderTab(tab) {
@@ -69,7 +74,21 @@ async function renderTab(tab) {
   if (tab === 'players') return playersTab();
   if (tab === 'team-requests') return teamRequestsTab();
   if (tab === 'users') return usersTab();
+  if (tab === 'system') return systemTab();
   return emptyState('🧭', 'Unknown tab');
+}
+
+async function systemTab() {
+  if (state.me?.role !== 'dev') throw new Error('Developer diagnostics are not available for this account.');
+  const [health, config] = await Promise.all([api('/api/health'), api('/api/config')]);
+  return frag(
+    h('h2', {}, 'Technical status'),
+    h('div', { class: 'system-status-grid' },
+      h('section', { class: 'card' }, h('h3', {}, 'API health'), badge(health.ok ? 'Online' : 'Unavailable', health.ok ? 'green' : 'red'), h('p', { class: 'muted small' }, health.club)),
+      h('section', { class: 'card' }, h('h3', {}, 'Application mode'), h('p', {}, config.aiMode === 'llm' ? 'AI provider configured' : 'Local AI mode'), h('p', { class: 'muted small' }, `${config.languages.length} interface languages`)),
+      h('section', { class: 'card' }, h('h3', {}, 'Membership catalog'), h('p', {}, `${config.membershipTiers.length} tiers available`), h('p', { class: 'muted small' }, 'No credentials, secrets, or production logs are exposed here.'))
+    )
+  );
 }
 
 /* ------------------------------- Overview ----------------------------- */
@@ -411,12 +430,14 @@ async function usersTab() {
     api('/api/admin/users'), api('/api/config')
   ]);
   const me = state.me;
+  const readOnly = me.role === 'dev';
   const roles = ['dev', 'owner', 'admin', 'staff', 'user'];
 
   const setRole = async (user, role) => {
     try {
       await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { role } });
       toast(`${user.displayName} is now ${role}`, 'success');
+      broadcastSessionRefresh();
       reloadView();
     } catch (err) { toast(err.message, 'error'); }
   };
@@ -426,6 +447,7 @@ async function usersTab() {
     try {
       await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { status } });
       toast(`${user.displayName} is now ${status}`, 'success');
+      broadcastSessionRefresh();
       reloadView();
     } catch (err) { toast(err.message, 'error'); }
   };
@@ -435,52 +457,59 @@ async function usersTab() {
     fields: [
       { name: 'username', label: 'Username', required: true },
       { name: 'password', label: 'Password', type: 'password', required: true },
-      { name: 'role', label: 'Role', type: 'select', options: [['staff', 'Staff'], ['admin', 'Admin'], ['owner', 'Owner'], ['dev', 'Dev']], value: 'staff' }
+      { name: 'role', label: 'Role', type: 'select', options: me.role === 'owner'
+        ? [['staff', 'Staff'], ['admin', 'Admin'], ['owner', 'Owner'], ['dev', 'Developer']]
+        : [['staff', 'Staff']], value: 'staff' }
     ],
     onSubmit: async (values) => {
       await api('/api/admin/users', { method: 'POST', body: values });
       toast('Account created', 'success');
+      broadcastSessionRefresh();
       reloadView();
     }
   });
   const setMembership = async (user, membershipTier) => {
     try {
       const result = await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { membershipTier } });
-      if (state.me?.id === user.id) state.me.membership = result.data.user.membership;
+      if (state.me?.id === user.id) setCurrentUser({ ...state.me, membership: result.user.membership });
       toast(t('Membership updated for {name}', { name: user.displayName }), 'success');
       reloadView();
     } catch (err) { toast(err.message, 'error'); }
   };
-  const canManageStatus = (user) => user.id !== me.id &&
-    ['dev', 'owner', 'admin'].includes(me.role);
+  const canManageStatus = (user) => user.id !== me.id && (
+    me.role === 'owner' || (me.role === 'admin' && ['user', 'staff'].includes(user.role))
+  );
   const membershipTone = { bronze: 'bronze', silver: 'silver', gold: 'gold', diamond: 'diamond' };
-  const canSetRole = (user) => user.id !== me.id &&
-    ['dev', 'owner', 'admin'].includes(me.role);
+  const canSetRole = (user) => user.id !== me.id && (
+    me.role === 'owner' || (me.role === 'admin' && ['user', 'staff'].includes(user.role))
+  );
 
   return frag(
     h('div', { class: 'row between wrap' },
-      h('h2', {}, 'Member accounts'),
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: createAccount }, 'New account')
+      h('h2', {}, readOnly ? 'Account directory' : 'Member accounts'),
+      !readOnly ? h('button', { class: 'btn btn-primary', type: 'button', onclick: createAccount }, 'New account') : null
     ),
-    table(['Member', 'Email', 'Role', 'Membership', 'Status', 'Joined', 'Actions'], users.map((user) => [
-      h('div', { class: 'row' }, avatar(user.avatar, user.displayName, 'sm'), h('strong', {}, user.displayName), h('span', { class: 'muted small' }, `@${user.username}`)),
-      user.email,
-      canSetRole(user)
-        ? select(user.role, roles, (value) => setRole(user, value), `Role for ${user.displayName}`)
-        : roleBadge(user.role),
-      user.id === me.id
+    table(readOnly ? ['Member', 'Role', 'Membership', 'Status', 'Joined'] : ['Member', 'Email', 'Role', 'Membership', 'Status', 'Joined', 'Actions'], users.map((user) => {
+      const cells = [
+        h('div', { class: 'row' }, avatar(user.avatar, user.displayName, 'sm'), h('strong', {}, user.displayName), h('span', { class: 'muted small' }, `@${user.username}`))
+      ];
+      if (!readOnly) cells.push(user.email);
+      cells.push(canSetRole(user)
+        ? select(user.role, roles.filter((role) => me.role === 'owner' || ['user', 'staff'].includes(role)), (value) => setRole(user, value), `Role for ${user.displayName}`)
+        : roleBadge(user.role));
+      cells.push(readOnly || user.id === me.id
         ? user.membership
           ? badge(`${t(user.membership.name)} · ${user.membership.discountPercent}%`, membershipTone[user.membership.id])
           : badge('Standard · no discount', 'grey')
         : select(user.membership?.id || 'none', [
             ['none', t('Standard · no tier')],
             ...membershipTiers.map((tier) => [tier.id, `${t(tier.name)} · ${tier.discountPercent}%`])
-          ], (value) => setMembership(user, value), `Membership for ${user.displayName}`),
-      statusBadge(user.status),
-      fmtDate(user.createdAt),
-      canManageStatus(user)
+          ], (value) => setMembership(user, value), `Membership for ${user.displayName}`));
+      cells.push(statusBadge(user.status), fmtDate(user.createdAt));
+      if (!readOnly) cells.push(canManageStatus(user)
         ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => toggleStatus(user) }, user.status === 'active' ? 'Block' : 'Unblock')
-        : h('span', { class: 'muted small' }, '—')
-    ]))
+        : h('span', { class: 'muted small' }, '—'));
+      return cells;
+    }))
   );
 }

@@ -1,11 +1,73 @@
 import { translateText, t } from './i18n.js';
 import { applyAccountTheme } from './theme.js';
+import { identityFor, roleIcon, ROLE_IDENTITIES } from './role-design.js';
 
 export const state = {
   me: null,
   config: { clubName: 'Sunny Sport Club', currency: 'USD', aiMode: 'local' },
   cart: null
 };
+
+const SESSION_REFRESH_MS = 30_000;
+let refreshInFlight = null;
+const sessionChannel = typeof BroadcastChannel === 'function'
+  ? new BroadcastChannel('sunny-session')
+  : null;
+
+function identityChanged(previous, next) {
+  return previous?.id !== next?.id
+    || previous?.role !== next?.role
+    || previous?.membership?.id !== next?.membership?.id
+    || previous?.status !== next?.status;
+}
+
+function setCurrentUser(user, { broadcast = false, notify = true } = {}) {
+  const previous = state.me;
+  state.me = user || null;
+  applyAccountTheme(state.me);
+  const changed = identityChanged(previous, state.me);
+  if (changed && notify) window.dispatchEvent(new Event('sunny:identity-change'));
+  if (broadcast) broadcastSessionRefresh();
+  return changed;
+}
+
+export function broadcastSessionRefresh() {
+  sessionChannel?.postMessage({ type: 'refresh-session' });
+}
+
+async function refreshSession() {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const previous = state.me;
+    try {
+      const { user } = await api('/api/auth/me');
+      const changed = setCurrentUser(user, { notify: false });
+      if (changed) {
+        window.dispatchEvent(new Event('sunny:identity-change'));
+        window.dispatchEvent(new Event('sunny:reload'));
+      }
+    } catch (error) {
+      if (error.status === 401 && previous) {
+        setCurrentUser(null, { notify: false });
+        window.dispatchEvent(new Event('sunny:identity-change'));
+        window.dispatchEvent(new Event('sunny:reload'));
+      }
+    }
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
+
+export function startSessionRefresh() {
+  const refreshIfVisible = () => {
+    if (document.visibilityState === 'visible' && state.me) void refreshSession();
+  };
+  window.addEventListener('focus', refreshIfVisible);
+  document.addEventListener('visibilitychange', refreshIfVisible);
+  sessionChannel?.addEventListener('message', (event) => {
+    if (event.data?.type === 'refresh-session') void refreshSession();
+  });
+  window.setInterval(refreshIfVisible, SESSION_REFRESH_MS);
+}
 
 export const navigate = (path) => { location.hash = '#' + path; };
 
@@ -31,15 +93,12 @@ export async function loadConfig() {
 }
 
 export async function loadMe() {
-  try {
-    state.me = (await api('/api/auth/me')).user;
-    applyAccountTheme(state.me);
-  } catch {
-    state.me = null;
-    applyAccountTheme(null);
-  }
+  try { setCurrentUser((await api('/api/auth/me')).user, { notify: false }); }
+  catch { setCurrentUser(null, { notify: false }); }
   return state.me;
 }
+
+export { setCurrentUser };
 
 export async function refreshCart() {
   if (!state.me) { state.cart = null; return null; }
@@ -49,6 +108,8 @@ export async function refreshCart() {
 
 export const isStaff = (user = state.me) => !!user && ['staff', 'admin', 'owner', 'dev'].includes(user.role);
 export const isAdmin = (user = state.me) => !!user && ['admin', 'owner', 'dev'].includes(user.role);
+export const canManageAccounts = (user = state.me) => !!user && ['admin', 'owner'].includes(user.role);
+export const canViewAccounts = (user = state.me) => !!user && ['admin', 'owner', 'dev'].includes(user.role);
 
 /* ------------------------------- DOM ------------------------------- */
 
@@ -283,9 +344,19 @@ const STATUS_TONES = {
 export const statusBadge = (status) => badge(t(status), STATUS_TONES[status] || '');
 
 export const roleBadge = (role) => badge(
-  role,
-  { dev: 'amber', owner: 'amber', admin: 'purple', staff: 'blue', user: 'grey' }[role] || ''
+  h('span', { class: 'identity-badge-content' },
+    roleIcon(ROLE_IDENTITIES[role] || ROLE_IDENTITIES.user),
+    h('span', {}, ROLE_IDENTITIES[role]?.label || ROLE_IDENTITIES.user.label)
+  ),
+  `role-${role}`
 );
+
+export const accountIdentityBadge = (user) => {
+  const identity = identityFor(user);
+  return badge(h('span', { class: 'identity-badge-content' },
+    roleIcon(identity), h('span', {}, identity.label)
+  ), `${identity.group}-${identity.key}`);
+};
 
 export function pageHeader(title, subtitle, ...actions) {
   return h('header', { class: 'page-head' },
