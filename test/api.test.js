@@ -142,6 +142,20 @@ test('register, session, profile update and logout', async () => {
   });
   assert.equal(unsafePhoto.status, 400);
 
+  const meBeforeTier = await api('/api/auth/me', { session: 'new' });
+  assert.equal(meBeforeTier.data.user.membership, null);
+  await login('admin', 'admin', 'SunnyAdmin123!');
+  const userList = await api('/api/admin/users', { session: 'admin' });
+  assert.equal(userList.status, 200, JSON.stringify(userList.data));
+  const newUser = userList.data.users.find((user) => user.username === username);
+  const diamondUpdate = await api(`/api/admin/users/${newUser.id}`, {
+    method: 'PATCH', body: { membershipTier: 'diamond' }, session: 'admin'
+  });
+  assert.equal(diamondUpdate.status, 200);
+  assert.equal(diamondUpdate.data.user.membership.id, 'diamond');
+  const meAfterTier = await api('/api/auth/me', { session: 'new' });
+  assert.equal(meAfterTier.data.user.membership.id, 'diamond');
+
   const out = await api('/api/auth/logout', { method: 'POST', session: 'new' });
   assert.equal(out.status, 200);
   const meAfter = await api('/api/auth/me', { session: 'new' });

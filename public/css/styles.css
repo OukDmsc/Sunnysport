@@ -303,7 +303,8 @@ h3 { font-size: 1.05rem; }
 .membership-section { margin: 1.5rem 0; }
 .membership-tier-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; }
 .membership-tier { min-height: 190px; padding: 1rem; display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; border: 1px solid var(--line); border-top: 4px solid var(--tier-color); border-radius: var(--radius); background: var(--tier-bg); }
-.membership-tier.is-current { box-shadow: 0 0 0 2px var(--tier-color); }
+.membership-tier.is-current { box-shadow: 0 0 0 3px var(--tier-color), 0 10px 24px rgba(8, 124, 145, .12); transform: translateY(-2px); }
+.membership-tier.is-current::after { content: '✓ CURRENT'; align-self: flex-end; margin-top: .2rem; padding: .25rem .45rem; border-radius: 999px; background: var(--tier-color); color: #fff; font-size: .68rem; font-weight: 800; }
 .membership-tier h3, .membership-tier p { margin: 0; }
 .membership-icon { font-size: 1.65rem; }
 .membership-discount { margin-top: auto; font-size: 2rem; line-height: 1; color: var(--tier-color); }
@@ -457,6 +458,11 @@ body.modal-open { overflow: hidden; }
   .quick-grid { margin-top: 1rem; padding: 0; grid-template-columns: repeat(2, 1fr); }
   .grid.cards { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .75rem; }
   .product-media { font-size: 2.4rem; }
+  .profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-hero { align-items: flex-start; }
+  .membership-tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .membership-tier { min-width: 0; min-height: 170px; }
+  .membership-discount { font-size: 1.65rem; }
   .section { margin-top: 1.75rem; }
   .section-head { align-items: center; }
   .page-head { flex-direction: column; align-items: flex-start; }

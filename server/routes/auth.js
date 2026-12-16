@@ -61,8 +61,9 @@ async function logout(ctx) {
   return { ok: true };
 }
 
-function me(ctx) {
-  return { user: selfUser(ctx.user) };
+async function me(ctx) {
+  const user = await get('SELECT * FROM users WHERE id = ?', ctx.user.id);
+  return { user: selfUser(user) };
 }
 
 async function forgotPassword(ctx) {

@@ -1,6 +1,6 @@
 import {
   state, api, h, frag, avatar, badge, roleBadge, pageHeader, signInPrompt, toast,
-  navigate, refreshChrome, reloadView, fmtDate, isStaff
+  navigate, refreshChrome, reloadView, fmtDate, isStaff, loadMe
 } from './core.js';
 import { t } from './i18n.js';
 import { otpWidget } from './otp.js';
@@ -22,18 +22,38 @@ function socialUrl(platform, handle) {
   return null;
 }
 
+async function readImage(file) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file); } catch { /* fall through for mobile browsers */ }
+  }
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This image could not be opened.')); };
+    image.src = url;
+  });
+}
+
 async function compressProfilePhoto(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     throw new Error('Choose a JPEG, PNG or WebP image.');
   }
-  if (file.size > 8 * 1024 * 1024) throw new Error('Choose an image smaller than 8 MB.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('Choose an image smaller than 12 MB.');
 
-  const image = await createImageBitmap(file);
-  const scale = Math.min(1, 640 / Math.max(image.width, image.height));
+  const image = await readImage(file);
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+  if (!width || !height) throw new Error('This image could not be opened.');
+  const scale = Math.min(1, 640 / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Photo processing is not supported by this browser.');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close?.();
 
   let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
@@ -50,6 +70,8 @@ async function compressProfilePhoto(file) {
 }
 
 export async function profileView() {
+  if (!state.me) return signInPrompt('Sign in to manage your profile.');
+  await loadMe();
   if (!state.me) return signInPrompt('Sign in to manage your profile.');
   const me = state.me;
   const [myTeams, membershipTiers] = await Promise.all([
@@ -70,7 +92,7 @@ export async function profileView() {
   let removeAvatar = false;
   const avatarPreview = h('div', { class: 'avatar-upload-preview' }, avatar(me.avatar, me.displayName, 'lg'));
   const avatarInput = h('input', {
-    type: 'file', name: 'avatarFile', accept: 'image/jpeg,image/png,image/webp',
+    type: 'file', name: 'avatarFile', accept: 'image/jpeg,image/png,image/webp', capture: 'environment',
     onchange: async (event) => {
       const file = event.target.files?.[0];
       if (!file) return;
@@ -202,7 +224,12 @@ export async function profileView() {
     h('section', { class: 'card profile-hero' },
       avatar(me.avatar, me.displayName, 'xl'),
       h('div', { class: 'profile-hero-info' },
-        h('div', { class: 'row wrap' }, h('h1', {}, me.displayName), roleBadge(me.role), me.status !== 'active' ? badge(me.status, 'red') : null),
+        h('div', { class: 'row wrap' },
+          h('h1', {}, me.displayName),
+          roleBadge(me.role),
+          me.status !== 'active' ? badge(me.status, 'red') : null,
+          me.membership ? badge(`${me.membership.icon || ''} ${me.membership.name} · ${me.membership.discountPercent}% discount`, me.membership.id) : badge('Standard · no discount', 'grey')
+        ),
         h('p', { class: 'muted' }, `@${me.username} · ${me.email}`),
         h('p', { class: 'muted small' }, `${t('Member since {date}', { date: fmtDate(me.createdAt) })}${me.favoriteClub ? ` · ${t('Supports {club}', { club: me.favoriteClub })}` : ''}`),
         me.bio ? h('p', {}, me.bio) : null

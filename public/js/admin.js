@@ -445,7 +445,8 @@ async function usersTab() {
   });
   const setMembership = async (user, membershipTier) => {
     try {
-      await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { membershipTier } });
+      const result = await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { membershipTier } });
+      if (state.me?.id === user.id) state.me.membership = result.data.user.membership;
       toast(t('Membership updated for {name}', { name: user.displayName }), 'success');
       reloadView();
     } catch (err) { toast(err.message, 'error'); }
