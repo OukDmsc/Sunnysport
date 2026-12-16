@@ -111,7 +111,10 @@ async function listUsers(ctx) {
 }
 
 async function updateUser(ctx) {
-  requireAnyRole(ctx.user, ['admin', 'owner']);
+  requireAnyRole(ctx.user, ['admin', 'owner', 'dev']);
+  if (ctx.user.role === 'dev' && Object.keys(ctx.body).some((key) => !['role', 'membershipTier'].includes(key))) {
+    throw new ApiError(403, 'Developers can only change roles and membership tiers.');
+  }
   const target = await get('SELECT * FROM users WHERE id = ?', idParam(ctx.params.id));
   if (!target) throw new ApiError(404, 'User not found.');
 
@@ -119,21 +122,13 @@ async function updateUser(ctx) {
     const role = oneOf(ctx.body.role, 'Role', ['user', 'staff', 'admin', 'owner', 'dev']);
     if (target.id === ctx.user.id) throw new ApiError(400, 'You cannot change your own role.');
 
-    const permittedTargets = ctx.user.role === 'owner'
-      ? ['user', 'staff', 'admin', 'owner', 'dev']
-      : ['user', 'staff'];
-    if (!permittedTargets.includes(role)) throw new ApiError(403, 'You cannot assign that role.');
-    if (ctx.user.role === 'admin' && !['user', 'staff'].includes(target.role)) {
-      throw new ApiError(403, 'Admins can only change User or Staff accounts.');
-    }
+    const permittedRoles = ['user', 'staff', 'admin', 'owner', 'dev'];
+    if (!permittedRoles.includes(role)) throw new ApiError(403, 'You cannot assign that role.');
     await run('UPDATE users SET role = ? WHERE id = ?', role, target.id);
   }
 
   if (ctx.body.membershipTier !== undefined) {
     if (target.id === ctx.user.id) throw new ApiError(400, 'You can only assign a membership tier to another account.');
-    if (ctx.user.role === 'admin' && !['user', 'staff'].includes(target.role)) {
-      throw new ApiError(403, 'Admins can only change membership for User or Staff accounts.');
-    }
     const tier = oneOf(ctx.body.membershipTier, 'Membership tier', ['none', ...MEMBERSHIP_TIERS.map((item) => item.id)]);
     await run('UPDATE users SET membership_tier = ? WHERE id = ?', tier, target.id);
   }
@@ -148,7 +143,16 @@ async function updateUser(ctx) {
     if (status === 'blocked') await run('DELETE FROM sessions WHERE user_id = ?', target.id);
   }
 
-  return { user: userOut(await get('SELECT * FROM users WHERE id = ?', target.id)) };
+  const updated = await get('SELECT * FROM users WHERE id = ?', target.id);
+  return {
+    user: ctx.user.role === 'dev'
+      ? {
+          id: updated.id, username: updated.username, displayName: updated.display_name,
+          role: updated.role, status: updated.status, membership: membershipTier(updated.membership_tier),
+          createdAt: updated.created_at
+        }
+      : userOut(updated)
+  };
 }
 
 export const adminRoutes = [

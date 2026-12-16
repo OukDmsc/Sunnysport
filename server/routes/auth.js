@@ -18,14 +18,14 @@ function profileAvatar(value, current) {
   if (value === undefined) return current;
   const avatar = optionalText(value, 'Avatar', { max: 700_000 });
   if (!avatar) return '';
+  if (avatar === current) return current;
   if (avatar.startsWith('data:')) {
     if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)) {
       throw new ApiError(400, 'Upload a JPEG, PNG or WebP profile photo.');
     }
     return avatar;
   }
-  if (avatar.length > 500) throw new ApiError(400, 'Avatar URLs must be at most 500 characters.');
-  return avatar;
+  throw new ApiError(400, 'Choose a profile photo to upload; image URLs are not accepted.');
 }
 
 async function register(ctx) {

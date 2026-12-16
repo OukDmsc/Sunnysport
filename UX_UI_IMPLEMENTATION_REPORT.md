@@ -8,11 +8,12 @@ Date: 2026-12-16
 - `public/js/theme.js`: applies identity attributes, accent, tint, and typography from the authenticated user.
 - `public/js/core.js`: authoritative session refresh, identity badge helpers, explicit account-management predicate, and BroadcastChannel refresh.
 - `public/js/app.js`: identity-aware header/welcome, extra role workspace navigation, and refresh lifecycle wiring.
-- `public/js/admin.js`: identity dashboard header, permission-filtered tabs, safe Dev diagnostics, role controls aligned to server authority, and active mobile tab scrolling.
+- `public/js/admin.js`: identity dashboard header, permission-filtered tabs, safe Dev diagnostics, Dev role/membership selectors, and active mobile tab scrolling.
 - `public/js/profile.js`: identity badge and tier icon rendering; logout session propagation.
+- `public/js/profile.js` and `server/routes/auth.js`: profile photos are selected from a file and uploaded as validated image data; new image URLs are rejected while unchanged legacy avatar values remain intact.
 - `public/js/i18n.js`: Khmer identity labels.
 - `public/css/styles.css`: identity colors, badges, typography, workspace treatment, responsive layout, and active-tab state.
-- `public/sw.js`: precaches `role-design.js` and increments cache to `sunny-club-v21`.
+- `public/sw.js`: precaches `role-design.js` and increments cache to `sunny-club-v25`.
 - `server/lib.js`: Dev no longer ranks above Owner.
 - `server/routes/admin.js`: explicit Owner/Admin account controls and Owner-only privileged role grants.
 - `test/api.test.js`: nine identities, tier separation, role escalation boundaries, and current-session role refresh/downgrade coverage.
@@ -35,10 +36,10 @@ The API continues reading the session user from PostgreSQL for each request. Cli
 ## Security Changes
 
 - Dev rank is Admin-level for approved operational routes and below Owner for role thresholds.
-- Admin/Owner account endpoints use explicit role checks rather than rank-only checks.
-- Admin may assign User/Staff and manage User/Staff membership/status; Admin cannot promote a user to Admin/Owner/Dev or manage privileged targets.
-- Owner is the only role that can grant Admin, Owner, or Developer.
-- Dev can view a sanitized account directory; its response omits email and its UI has no mutation controls. Dev cannot create accounts or manage roles, membership, or status.
+- Admin/Owner/Dev account endpoints use explicit role checks rather than rank-only checks.
+- Dev, Admin, and Owner can assign any role and membership tier to other accounts; self role/tier changes are prohibited.
+- Only Owner can create new Admin, Owner, or Developer accounts. Admin account creation is Staff-only, and Dev cannot create accounts.
+- Dev can view a sanitized account directory that omits email; Dev cannot change account status.
 - Membership tiers remain independent from authorization roles.
 - Membership never unlocks admin routes.
 - No database schema, RLS policy, or production data was changed.
@@ -46,11 +47,12 @@ The API continues reading the session user from PostgreSQL for each request. Cli
 ## Testing
 
 - `npm test`: 16 tests passed, including authorization, role promotion/demotion as read from `/api/auth/me`, nine identity definitions, unique accent colors, and membership-to-role separation.
-- API tests confirm the Dev directory omits email/password fields and Dev role/account mutations remain denied.
+- API tests confirm the Dev directory omits email/password fields and Dev/Admin/Owner can change roles and membership tiers while account creation/status restrictions remain enforced.
 - Diagnostics: no errors reported for touched JavaScript/CSS files.
 - `git diff --check`: run as final verification.
 - Desktop browser smoke: Developer workspace identity, tabs, safe diagnostics, and purple accent.
-- Developer directory browser smoke: Users tab visible with a five-column read-only table; no email column, selects, or Create account button.
+- Developer directory browser smoke: Users tab visible with no email column or Create account button; role and membership selectors allow changes for other accounts.
+- Profile browser smoke: one file input remains and URL/emoji avatar entry is absent; API rejects arbitrary image URLs and accepts supported image data.
 - Mobile browser smoke at 390px: no horizontal page overflow; six bottom destinations preserve Community and Profile; workspace tabs scroll horizontally and selected deep-linked tab auto-scrolls into view.
 - Browser identity simulation: all nine `/api/auth/me` identity responses produced the expected translated profile badge and distinct accent without database role changes.
 - Cross-tab identity update: simulated a `/api/auth/me` server response change and sibling BroadcastChannel event, verified Dev -> Owner -> Dev theme/navigation updates. Server/API tests separately verified persisted promotion/demotion behavior.

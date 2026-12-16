@@ -100,7 +100,6 @@ export async function profileView() {
       try {
         uploadedAvatar = await compressProfilePhoto(file);
         removeAvatar = false;
-        avatarUrlInput.value = '';
         avatarPreview.replaceChildren(avatar(uploadedAvatar, me.displayName, 'lg'));
       } catch (err) {
         event.target.value = '';
@@ -108,28 +107,16 @@ export async function profileView() {
       }
     }
   });
-  const avatarUrlInput = h('input', {
-    name: 'avatar', maxlength: 500,
-    value: me.avatar?.startsWith('data:image/') ? '' : me.avatar,
-    placeholder: 'Emoji or image URL',
-    oninput: (event) => {
-      uploadedAvatar = null;
-      removeAvatar = false;
-      avatarPreview.replaceChildren(avatar(event.target.value || me.avatar, me.displayName, 'lg'));
-    }
-  });
   const profileForm = h('form', { class: 'form' },
     field('Display name', h('input', { name: 'displayName', required: true, maxlength: 50, value: me.displayName })),
     h('div', { class: 'avatar-upload-row' },
       avatarPreview,
       h('div', { class: 'avatar-upload-controls' },
-        field('Upload profile photo', avatarInput, 'JPEG, PNG or WebP. Images are resized before upload.'),
-        field('Or use an emoji or image URL', avatarUrlInput),
+        field('Upload profile photo', avatarInput, 'Choose a JPEG, PNG or WebP photo. Images are resized before upload.'),
         h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => {
           uploadedAvatar = null;
           removeAvatar = true;
           avatarInput.value = '';
-          avatarUrlInput.value = '';
           avatarPreview.replaceChildren(avatar('', me.displayName, 'lg'));
         } }, 'Remove photo')
       )
@@ -146,7 +133,7 @@ export async function profileView() {
         method: 'PATCH',
         body: {
           displayName: fd.get('displayName'),
-          avatar: uploadedAvatar || (removeAvatar ? '' : (fd.get('avatar') || me.avatar)),
+          avatar: uploadedAvatar || (removeAvatar ? '' : me.avatar),
           favoriteClub: fd.get('favoriteClub'), bio: fd.get('bio')
         }
       });

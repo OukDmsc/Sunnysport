@@ -430,7 +430,7 @@ async function usersTab() {
     api('/api/admin/users'), api('/api/config')
   ]);
   const me = state.me;
-  const readOnly = me.role === 'dev';
+  const devDirectory = me.role === 'dev';
   const roles = ['dev', 'owner', 'admin', 'staff', 'user'];
 
   const setRole = async (user, role) => {
@@ -481,32 +481,33 @@ async function usersTab() {
   );
   const membershipTone = { bronze: 'bronze', silver: 'silver', gold: 'gold', diamond: 'diamond' };
   const canSetRole = (user) => user.id !== me.id && (
-    me.role === 'owner' || (me.role === 'admin' && ['user', 'staff'].includes(user.role))
+    ['dev', 'admin', 'owner'].includes(me.role)
   );
+  const canSetMembership = (user) => user.id !== me.id && ['dev', 'admin', 'owner'].includes(me.role);
 
   return frag(
     h('div', { class: 'row between wrap' },
-      h('h2', {}, readOnly ? 'Account directory' : 'Member accounts'),
-      !readOnly ? h('button', { class: 'btn btn-primary', type: 'button', onclick: createAccount }, 'New account') : null
+      h('h2', {}, devDirectory ? 'Account directory' : 'Member accounts'),
+      !devDirectory ? h('button', { class: 'btn btn-primary', type: 'button', onclick: createAccount }, 'New account') : null
     ),
-    table(readOnly ? ['Member', 'Role', 'Membership', 'Status', 'Joined'] : ['Member', 'Email', 'Role', 'Membership', 'Status', 'Joined', 'Actions'], users.map((user) => {
+    table(devDirectory ? ['Member', 'Role', 'Membership', 'Status', 'Joined'] : ['Member', 'Email', 'Role', 'Membership', 'Status', 'Joined', 'Actions'], users.map((user) => {
       const cells = [
         h('div', { class: 'row' }, avatar(user.avatar, user.displayName, 'sm'), h('strong', {}, user.displayName), h('span', { class: 'muted small' }, `@${user.username}`))
       ];
-      if (!readOnly) cells.push(user.email);
+      if (!devDirectory) cells.push(user.email);
       cells.push(canSetRole(user)
-        ? select(user.role, roles.filter((role) => me.role === 'owner' || ['user', 'staff'].includes(role)), (value) => setRole(user, value), `Role for ${user.displayName}`)
+        ? select(user.role, roles, (value) => setRole(user, value), `Role for ${user.displayName}`)
         : roleBadge(user.role));
-      cells.push(readOnly || user.id === me.id
-        ? user.membership
-          ? badge(`${t(user.membership.name)} · ${user.membership.discountPercent}%`, membershipTone[user.membership.id])
-          : badge('Standard · no discount', 'grey')
-        : select(user.membership?.id || 'none', [
+      cells.push(canSetMembership(user)
+        ? select(user.membership?.id || 'none', [
             ['none', t('Standard · no tier')],
             ...membershipTiers.map((tier) => [tier.id, `${t(tier.name)} · ${tier.discountPercent}%`])
-          ], (value) => setMembership(user, value), `Membership for ${user.displayName}`));
+          ], (value) => setMembership(user, value), `Membership for ${user.displayName}`)
+        : user.membership
+          ? badge(`${t(user.membership.name)} · ${user.membership.discountPercent}%`, membershipTone[user.membership.id])
+          : badge('Standard · no discount', 'grey'));
       cells.push(statusBadge(user.status), fmtDate(user.createdAt));
-      if (!readOnly) cells.push(canManageStatus(user)
+      if (!devDirectory) cells.push(canManageStatus(user)
         ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => toggleStatus(user) }, user.status === 'active' ? 'Block' : 'Unblock')
         : h('span', { class: 'muted small' }, '—'));
       return cells;

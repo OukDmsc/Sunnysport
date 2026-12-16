@@ -141,6 +141,10 @@ test('register, session, profile update and logout', async () => {
     method: 'PATCH', body: { avatar: 'data:image/svg+xml;base64,PHN2Zz4=' }, session: 'new'
   });
   assert.equal(unsafePhoto.status, 400);
+  const photoUrl = await api('/api/me', {
+    method: 'PATCH', body: { avatar: 'https://example.com/profile.jpg' }, session: 'new'
+  });
+  assert.equal(photoUrl.status, 400);
 
   const meBeforeTier = await api('/api/auth/me', { session: 'new' });
   assert.equal(meBeforeTier.data.user.membership, null);
@@ -516,7 +520,8 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   const adminOwnerTierDenied = await api(`/api/admin/users/${ownerTarget.id}`, {
     method: 'PATCH', body: { membershipTier: 'diamond' }, session: 'admin'
   });
-  assert.equal(adminOwnerTierDenied.status, 403);
+  assert.equal(adminOwnerTierDenied.status, 200);
+  assert.equal(adminOwnerTierDenied.data.user.membership.id, 'diamond');
   const adminSelfTierDenied = await api(`/api/admin/users/${adminUser.id}`, {
     method: 'PATCH', body: { membershipTier: 'silver' }, session: 'admin'
   });
@@ -545,10 +550,19 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   const refreshedDowngrade = await api('/api/auth/me', { session: 'fan-role-refresh' });
   assert.equal(refreshedDowngrade.data.user.role, 'user');
 
-  const deniedAdminEscalation = await api(`/api/admin/users/${target.id}`, {
+  const adminRoleEscalation = await api(`/api/admin/users/${target.id}`, {
     method: 'PATCH', body: { role: 'admin' }, session: 'admin'
   });
-  assert.equal(deniedAdminEscalation.status, 403);
+  assert.equal(adminRoleEscalation.status, 200);
+  assert.equal(adminRoleEscalation.data.user.role, 'admin');
+  const adminCanChangeToOwner = await api(`/api/admin/users/${target.id}`, {
+    method: 'PATCH', body: { role: 'owner' }, session: 'admin'
+  });
+  assert.equal(adminCanChangeToOwner.status, 200);
+  const adminReturnsTargetToUser = await api(`/api/admin/users/${target.id}`, {
+    method: 'PATCH', body: { role: 'user' }, session: 'admin'
+  });
+  assert.equal(adminReturnsTargetToUser.status, 200);
 
   const { hashPassword } = await import('../server/security.js');
   await query(`INSERT INTO users
@@ -569,7 +583,28 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   const devRoleChange = await api(`/api/admin/users/${listedFan.id}`, {
     method: 'PATCH', body: { role: 'staff' }, session: 'testdev'
   });
-  assert.equal(devRoleChange.status, 403);
+  assert.equal(devRoleChange.status, 200, JSON.stringify(devRoleChange.data));
+  assert.equal(devRoleChange.data.user.role, 'staff');
+  assert.equal(devRoleChange.data.user.email, undefined);
+  const devCanEditStaff = await api(`/api/admin/users/${listedFan.id}`, {
+    method: 'PATCH', body: { role: 'user' }, session: 'testdev'
+  });
+  assert.equal(devCanEditStaff.status, 200);
+  assert.equal(devCanEditStaff.data.user.role, 'user');
+  const secondUser = await api('/api/auth/register', {
+    method: 'POST', body: { username: `devtarget${Date.now()}`, email: `devtarget${Date.now()}@example.com`, password: 'TargetUser123!' }
+  });
+  const devCanPromoteAdmin = await api(`/api/admin/users/${secondUser.data.user.id}`, {
+    method: 'PATCH', body: { role: 'admin' }, session: 'testdev'
+  });
+  assert.equal(devCanPromoteAdmin.status, 200);
+  assert.equal(devCanPromoteAdmin.data.user.role, 'admin');
+  assert.equal(devCanPromoteAdmin.data.user.email, undefined);
+  const devCanAssignDiamond = await api(`/api/admin/users/${secondUser.data.user.id}`, {
+    method: 'PATCH', body: { membershipTier: 'diamond' }, session: 'testdev'
+  });
+  assert.equal(devCanAssignDiamond.status, 200);
+  assert.equal(devCanAssignDiamond.data.user.membership.id, 'diamond');
 
   const ownerStaff = await api('/api/admin/users', {
     method: 'POST', body: { username: 'ownerdev', password: 'TestDev123!', role: 'dev' }, session: 'owner'

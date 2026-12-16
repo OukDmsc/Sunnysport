@@ -33,7 +33,7 @@ Unassigned membership is the simple slate identity. A member can have an account
 - Staff: existing Admin panel operations tabs: overview, shop, pitches, bookings, orders, team requests, player/roster management, alerts.
 - Admin: Staff operations plus account listing, membership and permitted moderation/role changes.
 - Owner: all existing authorized operations plus full role management and role-policy visibility.
-- Developer: technical workspace identity, sanitized account directory, and safe health/config diagnostics; it does not receive Owner-only capabilities. There is no current log storage, API key viewer, or observability service, so none will be fabricated or exposed.
+- Developer: technical workspace identity, sanitized account directory with role and membership editing for other accounts, and safe health/config diagnostics; it does not receive status-management or account-creation powers. There is no current log storage, API key viewer, or observability service, so none will be fabricated or exposed.
 
 The existing routes remain in place. The dashboard identity header and tab visibility adapt to the verified role, while the API independently enforces every protected operation.
 The mobile bottom navigation keeps Home, Shop, Stadium, Community, and Profile; staff identities receive an additional Workspace item rather than losing public navigation.
