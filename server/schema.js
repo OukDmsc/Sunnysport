@@ -143,6 +143,17 @@ create table if not exists team_members (
   primary key (team_id, user_id)
 );
 
+create table if not exists team_roster_members (
+  id bigserial primary key,
+  team_id bigint not null references teams(id) on delete cascade,
+  name text not null,
+  role text not null default 'Player',
+  number integer,
+  contact text not null default '',
+  photo text not null default '',
+  created_at text not null
+);
+
 create table if not exists team_requests (
   id bigserial primary key,
   user_id bigint not null references users(id) on delete cascade,
@@ -159,6 +170,7 @@ create table if not exists team_requests (
 
 create index if not exists idx_bookings_pitch_date on bookings(pitch_id, date);
 create index if not exists idx_team_members_user on team_members(user_id);
+create index if not exists idx_team_roster_team on team_roster_members(team_id);
 create index if not exists idx_sessions_user on sessions(user_id);
 create index if not exists idx_otp_phone_purpose on otp_codes(phone, purpose);
 create index if not exists idx_team_requests_status on team_requests(status);

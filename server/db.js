@@ -98,11 +98,8 @@ async function init() {
   if (process.env.AUTO_MIGRATE !== '0') {
     await pool.query(SCHEMA_SQL);
   }
-  const row = await get('SELECT COUNT(*) AS n FROM users');
-  if (row.n === 0) {
-    const { seed } = await import('./seed.js');
-    await seed();
-  }
+  const { seed } = await import('./seed.js');
+  await seed();
 }
 
 export const closePool = () => pool.end();

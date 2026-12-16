@@ -232,7 +232,7 @@ function section(title, subtitle, link, content) {
         h('h2', {}, title),
         subtitle ? h('p', { class: 'muted' }, subtitle) : null
       ),
-      link ? h('a', { class: 'text-link', href: link.href }, link.label) : null
+      link ? h('a', { class: 'text-link', href: link.href.startsWith('#') ? link.href : `#${link.href}` }, link.label) : null
     ),
     content
   );
@@ -240,7 +240,8 @@ function section(title, subtitle, link, content) {
 
 function quickTile(icon, title, text, href, onclick) {
   return h(href ? 'a' : 'button', {
-    class: 'quick-tile', href, onclick, type: href ? undefined : 'button'
+    class: 'quick-tile', href: href ? (href.startsWith('#') ? href : `#${href}`) : undefined,
+    onclick, type: href ? undefined : 'button'
   },
     h('span', { class: 'quick-icon', 'aria-hidden': 'true' }, icon),
     h('strong', {}, title),

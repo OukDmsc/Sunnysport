@@ -14,9 +14,10 @@ The interface is available in **English** and **ខ្មែរ (Khmer)**. Data 
 | **Account recovery** | Email recovery link, phone OTP recovery, password change |
 | **Phone OTP** | Verify a phone in your profile, sign in with a code, recover a password with a code |
 | **Shop** | Product catalogue, search/categories, cart, checkout, order history |
-| **Stadium** | Pitches, hourly availability, 1-4 hour bookings, cancellation, my bookings |
+| **Stadium** | Sunny Stadium 9v9 only, hourly availability, 1-4 hour bookings, cancellation, my bookings |
 | **Players** | Player profiles maintained by club staff |
 | **Teams** | Create/join/leave teams, team leader, coach, member roles, leadership transfer |
+| **Team rosters** | Coach/player profiles with roles, jersey numbers, photos and manager-only contact details |
 | **Team requests** | Members request a team; owner/admin/staff approve it and the requester becomes leader |
 | **Court rates** | Weekdays $10 (08:00-17:00) / $15 (17:00-21:00); weekends $15 / $20 |
 | **Branding** | Club crest logo, logo-based colours, and a per-user accent colour picker |
@@ -54,6 +55,12 @@ npm test      # run the API test suite against TEST_DATABASE_URL
 ```
 
 > `npm test` **resets the public schema of `TEST_DATABASE_URL`**. Always point it at a separate database (the project uses `sunny_test`), never at production.
+
+For an existing deployment with `AUTO_MIGRATE=0`, apply
+`supabase/migrations/20261215000000_team_roster_members.sql` once to add the
+team roster table and `supabase/migrations/20261215000001_sunny_stadium_9v9.sql`
+once to add Sunny Stadium 9v9 and retire the other pitches. Startup applies the
+same pitch update when it is missing.
 
 ---
 

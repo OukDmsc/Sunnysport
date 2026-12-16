@@ -62,11 +62,26 @@ test('health, config and seeded content are available', async () => {
   const products = await api('/api/products');
   assert.ok(products.data.products.length >= 10);
   const pitches = await api('/api/pitches');
-  assert.ok(pitches.data.pitches.length >= 3);
+  assert.deepEqual(pitches.data.pitches.map((pitch) => [pitch.name, pitch.kind]), [['Sunny Stadium 9v9', '9v9']]);
   const players = await api('/api/players');
   assert.ok(Array.isArray(players.data.players));
   const teams = await api('/api/teams');
   assert.ok(teams.data.teams.length >= 2);
+});
+
+test('existing stadium pitches are retired in favor of Sunny Stadium 9v9', async () => {
+  for (const name of ['Sunny Arena', 'Sunny Court 7', 'Sunny Futsal']) {
+    await query(`INSERT INTO pitches (name,kind,surface,price_per_hour_cents,open_hour,close_hour,image,active)
+      VALUES (?, 'Football', 'Grass', 1000, 8, 21, '', 1)`, name);
+  }
+  const { seed } = await import('../server/seed.js');
+  await seed();
+  const available = await api('/api/pitches');
+  assert.deepEqual(available.data.pitches.map((pitch) => pitch.name), ['Sunny Stadium 9v9']);
+  for (const name of ['Sunny Arena', 'Sunny Court 7', 'Sunny Futsal']) {
+    const retired = await query('SELECT active FROM pitches WHERE name = ?', name);
+    assert.equal(retired.rows[0].active, 0);
+  }
 });
 
 test('court pricing follows the weekday/weekend schedule', async () => {
@@ -252,6 +267,41 @@ test('community: player profiles, team requests and team roles', async () => {
   assert.ok(teamId);
   const approvedTeam = await api(`/api/teams/${teamId}`, { session: 'fan' });
   assert.equal(approvedTeam.data.myRole, 'leader');
+  assert.equal(approvedTeam.data.roster.length, 0);
+
+  const outsider = `rosteroutsider${Date.now()}`;
+  await api('/api/auth/register', {
+    method: 'POST',
+    body: { username: outsider, email: `${outsider}@example.com`, password: 'Secret123!' },
+    session: 'roster-outsider'
+  });
+  const rosterDenied = await api(`/api/teams/${teamId}/roster`, { session: 'roster-outsider' });
+  assert.equal(rosterDenied.status, 403);
+  const invalidRoster = await api(`/api/teams/${teamId}/roster`, {
+    method: 'POST', body: { role: 'Player' }, session: 'fan'
+  });
+  assert.equal(invalidRoster.status, 400);
+  const rosterCreated = await api(`/api/teams/${teamId}/roster`, {
+    method: 'POST',
+    body: { name: 'Sokha Chan', role: 'Forward', number: 10, contact: '+855 12 345 678', photo: 'assets/photos/sokha.jpg' },
+    session: 'fan'
+  });
+  assert.equal(rosterCreated.status, 201, JSON.stringify(rosterCreated.data));
+  assert.equal(rosterCreated.data.member.number, 10);
+  assert.equal(rosterCreated.data.member.contact, '+855 12 345 678');
+  const publicTeam = await api(`/api/teams/${teamId}`);
+  assert.equal(publicTeam.data.roster[0].name, 'Sokha Chan');
+  assert.equal(publicTeam.data.roster[0].contact, undefined);
+  const rosterUpdated = await api(`/api/teams/${teamId}/roster/${rosterCreated.data.member.id}`, {
+    method: 'PATCH', body: { role: 'Captain', number: 7 }, session: 'fan'
+  });
+  assert.equal(rosterUpdated.status, 200);
+  assert.equal(rosterUpdated.data.member.role, 'Captain');
+  assert.equal(rosterUpdated.data.member.contact, '+855 12 345 678');
+  const rosterDeleted = await api(`/api/teams/${teamId}/roster/${rosterCreated.data.member.id}`, {
+    method: 'DELETE', session: 'fan'
+  });
+  assert.equal(rosterDeleted.status, 200);
 
   const joined = await api(`/api/teams/${teamId}/join`, { method: 'POST', session: 'staff' });
   assert.equal(joined.status, 200);

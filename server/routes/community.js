@@ -74,15 +74,49 @@ async function deletePlayer(ctx) {
 
 const TEAM_SQL = `SELECT t.*,
   (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS member_count,
+  (SELECT COUNT(*) FROM team_roster_members r WHERE r.team_id = t.id) AS roster_count,
   (SELECT u.display_name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = t.id AND m.role = 'leader' LIMIT 1) AS leader_name,
   (SELECT u.display_name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = t.id AND m.role = 'coach' LIMIT 1) AS coach_name
   FROM teams t`;
 
 const teamOut = (t) => ({
   id: t.id, name: t.name, description: t.description, city: t.city, logo: t.logo,
-  createdBy: t.created_by, createdAt: t.created_at, memberCount: t.member_count ?? 0,
+  createdBy: t.created_by, createdAt: t.created_at, memberCount: t.member_count ?? 0, rosterCount: t.roster_count ?? 0,
   leaderName: t.leader_name || null, coachName: t.coach_name || null
 });
+
+const ROSTER_ROLES = [
+  'Head Coach', 'Assistant Coach', 'Coach', 'Captain', 'Player', 'Goalkeeper',
+  'Defender', 'Midfielder', 'Forward', 'Medical Staff', 'Manager', 'Team Manager'
+];
+
+const rosterOut = (member, includeContact = true) => ({
+  id: member.id, teamId: member.team_id, name: member.name, role: member.role,
+  number: member.number, photo: member.photo, createdAt: member.created_at,
+  ...(includeContact ? { contact: member.contact } : {})
+});
+
+async function requireRosterManager(ctx, teamId) {
+  if (!await get('SELECT id FROM teams WHERE id = ?', teamId)) throw new ApiError(404, 'Team not found.');
+  if (ROLE_RANK[ctx.user.role] >= ROLE_RANK.staff) return;
+  const member = await get('SELECT role FROM team_members WHERE team_id = ? AND user_id = ?', teamId, ctx.user.id);
+  if (!['leader', 'coach'].includes(member?.role)) throw new ApiError(403, 'Only the team leader, coach or club staff can manage the roster.');
+}
+
+function rosterValues(body, existing = null) {
+  const number = body.number === undefined
+    ? existing?.number ?? null
+    : body.number === '' || body.number === null
+      ? null
+      : integer(body.number, 'Jersey number', { min: 0, max: 99 });
+  return {
+    name: text(body.name ?? existing?.name, 'Name', { max: 100 }),
+    role: body.role !== undefined ? oneOf(body.role, 'Team role', ROSTER_ROLES) : existing?.role || 'Player',
+    number,
+    contact: body.contact !== undefined ? optionalText(body.contact, 'Contact', { max: 100 }) : existing?.contact || '',
+    photo: body.photo !== undefined ? optionalText(body.photo, 'Photo', { max: 500 }) : existing?.photo || ''
+  };
+}
 
 async function teamDetail(teamId, userId) {
   const t = await get(`${TEAM_SQL} WHERE t.id = ?`, teamId);
@@ -94,8 +128,49 @@ async function teamDetail(teamId, userId) {
       userId: m.id, username: m.username, displayName: m.display_name, avatar: m.avatar,
       role: m.role, joinedAt: m.joined_at
     }));
+  const roster = (await all('SELECT * FROM team_roster_members WHERE team_id = ? ORDER BY name', teamId))
+    .map((member) => rosterOut(member, false));
   const mine = userId ? members.find((m) => m.userId === userId) : null;
-  return { team: teamOut(t), members, myRole: mine?.role || null };
+  return { team: teamOut(t), members, roster, myRole: mine?.role || null };
+}
+
+async function getTeamRoster(ctx) {
+  const teamId = idParam(ctx.params.id);
+  await requireRosterManager(ctx, teamId);
+  const roster = (await all('SELECT * FROM team_roster_members WHERE team_id = ? ORDER BY name', teamId))
+    .map((member) => rosterOut(member));
+  return { roster };
+}
+
+async function addRosterMember(ctx) {
+  const teamId = idParam(ctx.params.id);
+  await requireRosterManager(ctx, teamId);
+  const values = rosterValues(ctx.body);
+  const member = await get(`INSERT INTO team_roster_members (team_id,name,role,number,contact,photo,created_at)
+    VALUES (?,?,?,?,?,?,?) RETURNING *`, teamId, values.name, values.role, values.number, values.contact, values.photo, new Date().toISOString());
+  ctx.status = 201;
+  return { member: rosterOut(member) };
+}
+
+async function updateRosterMember(ctx) {
+  const teamId = idParam(ctx.params.id);
+  const memberId = idParam(ctx.params.memberId);
+  await requireRosterManager(ctx, teamId);
+  const existing = await get('SELECT * FROM team_roster_members WHERE id = ? AND team_id = ?', memberId, teamId);
+  if (!existing) throw new ApiError(404, 'Roster member not found.');
+  const values = rosterValues(ctx.body, existing);
+  const member = await get(`UPDATE team_roster_members SET name=?,role=?,number=?,contact=?,photo=?
+    WHERE id=? AND team_id=? RETURNING *`, values.name, values.role, values.number, values.contact, values.photo, memberId, teamId);
+  return { member: rosterOut(member) };
+}
+
+async function deleteRosterMember(ctx) {
+  const teamId = idParam(ctx.params.id);
+  const memberId = idParam(ctx.params.memberId);
+  await requireRosterManager(ctx, teamId);
+  const result = await run('DELETE FROM team_roster_members WHERE id = ? AND team_id = ?', memberId, teamId);
+  if (!result.rowCount) throw new ApiError(404, 'Roster member not found.');
+  return { ok: true };
 }
 
 async function listTeams(ctx) {
@@ -283,6 +358,10 @@ export const communityRoutes = [
   route('DELETE', '/api/players/:id', deletePlayer, 'staff'),
   route('GET', '/api/teams', listTeams),
   route('GET', '/api/teams/:id', getTeam),
+  route('GET', '/api/teams/:id/roster', getTeamRoster, 'user'),
+  route('POST', '/api/teams/:id/roster', addRosterMember, 'user'),
+  route('PATCH', '/api/teams/:id/roster/:memberId', updateRosterMember, 'user'),
+  route('DELETE', '/api/teams/:id/roster/:memberId', deleteRosterMember, 'user'),
   route('POST', '/api/teams', createTeam, 'staff'),
   route('PATCH', '/api/teams/:id', updateTeam, 'user'),
   route('DELETE', '/api/teams/:id', deleteTeam, 'user'),

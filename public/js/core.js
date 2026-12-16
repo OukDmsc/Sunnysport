@@ -118,7 +118,9 @@ export const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map(
 export function avatar(value, name = '', size = 'md') {
   const src = value || '';
   const cls = `avatar avatar-${size}`;
-  if (/^https?:\/\//i.test(src) || src.startsWith('data:image/')) {
+  const localImage = /^(?:\/)?(?:assets|icons)\/[\w./-]+\.(?:png|jpe?g|webp|gif|avif|svg)$/i.test(src)
+    && !src.split('/').includes('..');
+  if (/^https?:\/\//i.test(src) || src.startsWith('data:image/') || localImage) {
     return h('img', { class: cls, src, alt: name || 'Avatar', loading: 'lazy' });
   }
   return h('span', { class: cls, title: name || '' }, src || initials(name));
@@ -271,7 +273,7 @@ const STATUS_TONES = {
   approved: 'green', rejected: 'red'
 };
 
-export const statusBadge = (status) => badge(status, STATUS_TONES[status] || '');
+export const statusBadge = (status) => badge(t(status), STATUS_TONES[status] || '');
 
 export const roleBadge = (role) => badge(
   role,

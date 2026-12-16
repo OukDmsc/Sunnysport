@@ -3,6 +3,12 @@ import { hashPassword } from './security.js';
 
 export async function seed() {
   const existing = await get('SELECT COUNT(*) AS n FROM users');
+  const nineAsidePitch = await get('SELECT id FROM pitches WHERE name = ?', 'Sunny Stadium 9v9');
+  if (!nineAsidePitch) {
+    await run(`INSERT INTO pitches (name,kind,surface,price_per_hour_cents,open_hour,close_hour,image)
+      VALUES (?,?,?,?,?,?,?)`, 'Sunny Stadium 9v9', '9v9', 'Natural grass', 1000, 8, 21, '🏟️');
+  }
+  await run("UPDATE pitches SET active = 0 WHERE name IN ('Sunny Arena','Sunny Court 7','Sunny Futsal')");
   if (existing.n > 0) return;
 
   const now = new Date().toISOString();
@@ -39,16 +45,6 @@ export async function seed() {
   for (const p of products) {
     await run(`INSERT INTO products (name,description,price_cents,category,image,stock,created_at)
       VALUES (?,?,?,?,?,?,?)`, ...p, now);
-  }
-
-  const pitches = [
-    ['Sunny Arena', '11v11', 'Natural grass', 1000, 8, 21, '🏟️'],
-    ['Sunny Court 7', '7v7', 'Artificial turf', 1000, 8, 21, '🥅'],
-    ['Sunny Futsal', 'Futsal', 'Indoor court', 1000, 8, 21, '⚽']
-  ];
-  for (const p of pitches) {
-    await run(`INSERT INTO pitches (name,kind,surface,price_per_hour_cents,open_hour,close_hour,image)
-      VALUES (?,?,?,?,?,?,?)`, ...p);
   }
 
   const addTeam = async (name, description, city, logo, createdBy) => {

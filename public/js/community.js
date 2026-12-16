@@ -5,6 +5,10 @@ import {
 import { t } from './i18n.js';
 
 const TEAM_ROLE_TONE = { leader: 'amber', coach: 'blue', member: 'grey' };
+const ROSTER_ROLES = [
+  'Head Coach', 'Assistant Coach', 'Coach', 'Captain', 'Player', 'Goalkeeper',
+  'Defender', 'Midfielder', 'Forward', 'Medical Staff', 'Manager', 'Team Manager'
+];
 
 const communityTabs = (active) => h('div', { class: 'segmented' },
   h('a', { class: active === 'players' ? 'active' : '', href: '#/players' }, '⚽ Players'),
@@ -173,7 +177,12 @@ export async function teamsView(ctx) {
 }
 
 export async function teamView(ctx) {
-  const { team, members, myRole } = await api(`/api/teams/${ctx.params[0]}`);
+  const teamData = await api(`/api/teams/${ctx.params[0]}`);
+  const { team, members, myRole } = teamData;
+  const canManageRoster = isStaff() || ['leader', 'coach'].includes(myRole);
+  const roster = canManageRoster
+    ? (await api(`/api/teams/${team.id}/roster`)).roster
+    : teamData.roster || [];
   const meId = state.me?.id;
 
   const act = async (fn, okMessage) => {
@@ -199,6 +208,31 @@ export async function teamView(ctx) {
       return;
     }
     act(() => api(`/api/teams/${team.id}/members/${member.userId}`, { method: 'PATCH', body: { role } }), 'Role updated.');
+  };
+  const editRosterProfile = (member = null) => formModal({
+    title: t(member ? 'Edit roster profile' : 'Add roster profile'),
+    submitLabel: t(member ? 'Save profile' : 'Add profile'),
+    fields: [
+      { name: 'name', label: t('Name'), required: true, value: member?.name },
+      { name: 'role', label: t('Role'), type: 'select', value: member?.role || 'Player', options: ROSTER_ROLES },
+      { name: 'number', label: t('Shirt number'), type: 'number', min: 0, max: 99, value: member?.number ?? '' },
+      { name: 'contact', label: t('Contact'), value: member?.contact },
+      { name: 'photo', label: t('Photo (emoji or URL)'), value: member?.photo }
+    ],
+    onSubmit: async (values) => {
+      if (member) {
+        await api(`/api/teams/${team.id}/roster/${member.id}`, { method: 'PATCH', body: values });
+        toast(t('Roster profile updated'), 'success');
+      } else {
+        await api(`/api/teams/${team.id}/roster`, { method: 'POST', body: values });
+        toast(t('Roster profile added'), 'success');
+      }
+      reloadView();
+    }
+  });
+  const removeRosterProfile = async (member) => {
+    const ok = await confirmDialog(t('Remove {name} from the team roster?', { name: member.name }), { confirmLabel: t('Remove'), danger: true });
+    if (ok) act(() => api(`/api/teams/${team.id}/roster/${member.id}`, { method: 'DELETE' }), t('Roster profile removed.'));
   };
   const editTeam = () => formModal({
     title: 'Edit team',
@@ -248,7 +282,30 @@ export async function teamView(ctx) {
     ),
     h('section', { class: 'section' },
       h('div', { class: 'section-head' },
-        h('div', {}, h('h2', {}, 'Squad'), h('p', { class: 'muted' }, 'Leader manages the team. Coach trains it. Members play.'))
+        h('div', {}, h('h2', {}, t('Team roster')), h('p', { class: 'muted' }, t('{count} roster profiles', { count: roster.length }))),
+        canManageRoster ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => editRosterProfile() }, t('+ Add profile')) : null
+      ),
+      roster.length
+        ? h('div', { class: 'stack' }, ...roster.map((member) => h('article', { class: 'card member-row roster-row' },
+            avatar(member.photo, member.name, 'md'),
+            h('div', { class: 'member-info' },
+              h('div', { class: 'row wrap' },
+                h('strong', {}, member.name),
+                badge(member.role, TEAM_ROLE_TONE[member.role.toLowerCase()] || 'blue'),
+                member.number !== null && member.number !== undefined ? h('span', { class: 'shirt-number' }, `#${member.number}`) : null
+              ),
+              canManageRoster && member.contact ? h('span', { class: 'muted small' }, member.contact) : null
+            ),
+            canManageRoster ? h('div', { class: 'member-actions' },
+              h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => editRosterProfile(member) }, t('Edit')),
+              h('button', { class: 'icon-btn danger', type: 'button', 'aria-label': `Remove ${member.name} from roster`, onclick: () => removeRosterProfile(member) }, '✕')
+            ) : null
+          )))
+        : h('div', { class: 'card' }, emptyState('⚽', t('No roster profiles'), t('Add coaches and players to this team roster.'), canManageRoster ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => editRosterProfile() }, t('Add profile')) : null)),
+    ),
+    h('section', { class: 'section' },
+      h('div', { class: 'section-head' },
+        h('div', {}, h('h2', {}, t('Team accounts')), h('p', { class: 'muted' }, t('Signed-in members who joined the team through Sunny Sport Club.')))
       ),
       h('div', { class: 'stack' }, ...members.map((member) => h('article', { class: 'card member-row' },
         avatar(member.avatar, member.displayName, 'md'),
