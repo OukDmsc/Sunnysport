@@ -235,23 +235,8 @@ export async function profileView() {
         me.bio ? h('p', {}, me.bio) : null
       ),
       h('div', { class: 'row wrap' },
-        isStaff() ? h('a', { class: 'btn btn-ghost', href: '#/admin' }, '🛠️ Admin panel') : null,
-        h('button', { class: 'btn btn-danger', type: 'button', onclick: logout }, 'Sign out')
+        isStaff() ? h('a', { class: 'btn btn-ghost', href: '#/admin' }, '🛠️ Admin panel') : null
       )
-    ),
-    h('section', { class: 'membership-section' },
-      h('div', { class: 'section-head' },
-        h('div', {},
-          h('h2', {}, 'Membership'),
-          h('p', { class: 'muted' }, me.membership
-            ? t('Your {tier} membership saves {percent}% on club purchases.', {
-                tier: t(me.membership.name), percent: me.membership.discountPercent
-              })
-            : t('No membership tier is assigned. Standard accounts receive no discount. Ask an Admin or Owner to assign one.'))
-        ),
-        h('a', { class: 'btn btn-ghost', href: 'https://t.me/sunnysport_bot', target: '_blank', rel: 'noopener noreferrer' }, 'Sunny Sport on Telegram')
-      ),
-      h('div', { class: 'membership-tier-grid' }, ...tierCards)
     ),
     h('div', { class: 'profile-grid' },
       h('section', { class: 'card' }, h('h2', {}, 'Edit profile'), profileForm),
@@ -330,6 +315,22 @@ export async function profileView() {
           ? h('div', { class: 'chips' }, ...myTeams.map((team) => h('a', { class: 'chip', href: `#/team/${team.id}` }, `${team.logo || '⚽'} ${team.name} · ${t(team.role)}`)))
           : h('p', { class: 'muted small' }, 'You are not in a team yet. ', h('a', { class: 'text-link', href: '#/teams' }, 'Find a team'))
       )
+    ),
+    h('section', { class: 'membership-section profile-membership-bottom' },
+      h('div', { class: 'section-head' },
+        h('div', {},
+          h('h2', {}, 'Membership'),
+          h('p', { class: 'muted' }, me.membership
+            ? t('Your {tier} membership saves {percent}% on club purchases.', {
+                tier: t(me.membership.name), percent: me.membership.discountPercent
+              })
+            : t('No membership tier is assigned. Standard accounts receive no discount. Ask an Admin or Owner to assign one.'))
+        )
+      ),
+      h('div', { class: 'membership-tier-grid' }, ...tierCards)
+    ),
+    h('div', { class: 'profile-signout-row' },
+      h('button', { class: 'btn btn-ghost btn-sm profile-signout', type: 'button', onclick: logout }, 'Sign out')
     )
   );
 }

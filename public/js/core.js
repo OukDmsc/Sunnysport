@@ -1,4 +1,5 @@
 import { translateText, t } from './i18n.js';
+import { applyAccountTheme } from './theme.js';
 
 export const state = {
   me: null,
@@ -30,7 +31,13 @@ export async function loadConfig() {
 }
 
 export async function loadMe() {
-  try { state.me = (await api('/api/auth/me')).user; } catch { state.me = null; }
+  try {
+    state.me = (await api('/api/auth/me')).user;
+    applyAccountTheme(state.me);
+  } catch {
+    state.me = null;
+    applyAccountTheme(null);
+  }
   return state.me;
 }
 
