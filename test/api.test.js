@@ -162,6 +162,24 @@ test('register, session, profile update and logout', async () => {
   assert.equal(meAfter.status, 401);
 });
 
+test('registration accepts email or phone and password login accepts both identifiers', async () => {
+  const suffix = Date.now();
+  const emailUser = await api('/api/auth/register', {
+    method: 'POST',
+    body: { username: `emailuser${suffix}`, email: `emailuser${suffix}@example.com`, password: 'EmailUser123!' }
+  });
+  assert.equal(emailUser.status, 201, JSON.stringify(emailUser.data));
+  await login('email-login', `emailuser${suffix}@example.com`, 'EmailUser123!');
+
+  const phoneUser = await api('/api/auth/register', {
+    method: 'POST',
+    body: { username: `phoneuser${suffix}`, phone: `+85620${suffix.toString().slice(-8).padStart(8, '0')}`, password: 'PhoneUser123!' }
+  });
+  assert.equal(phoneUser.status, 201, JSON.stringify(phoneUser.data));
+  const phone = phoneUser.data.user.phone;
+  await login('phone-login', phone, 'PhoneUser123!');
+});
+
 test('login rejects a wrong password and accepts seeded users', async () => {
   const bad = await api('/api/auth/login', { method: 'POST', body: { emailOrUsername: 'fan', password: 'wrong-password' } });
   assert.equal(bad.status, 401);

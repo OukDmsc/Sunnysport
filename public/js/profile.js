@@ -3,7 +3,7 @@ import {
   navigate, refreshChrome, reloadView, fmtDate, isStaff, loadMe
 } from './core.js';
 import { t } from './i18n.js';
-import { otpWidget } from './otp.js';
+
 import {
   applyAccent, resetAccent, currentAccent, PRESETS,
   applyWorkspace, resetWorkspace, currentWorkspace, WORKSPACE_PRESETS
@@ -248,23 +248,6 @@ export async function profileView() {
             : h('span', { class: 'social-pill muted' }, h('span', {}, glyph), `${label} not linked`)
         )),
         socialForm
-      ),
-      h('section', { class: 'card' },
-        h('h2', {}, 'Phone & OTP'),
-        h('p', { class: 'muted small' }, me.phone
-          ? `${me.phone} · ${me.phoneVerified ? t('Verified') : t('Not verified')}`
-          : t('No phone linked yet.')),
-        otpWidget({
-          verifyPhone: true,
-          title: me.phoneVerified
-            ? t('Change or re-verify your phone')
-            : t('Add and verify a phone number to sign in with a code.'),
-          onVerified: async (data) => {
-            state.me = data.user;
-            toast(t('Phone linked successfully.'), 'success');
-            reloadView();
-          }
-        })
       ),
       h('section', { class: 'card' }, h('h2', {}, 'Security'), passwordForm),
       h('section', { class: 'card' },

@@ -31,15 +31,18 @@ function profileAvatar(value, current) {
 async function register(ctx) {
   rateLimit(`register:${ctx.ip}`, 6, 60_000);
   const name = username(ctx.body.username);
-  const mail = email(ctx.body.email);
+  const identifier = String(ctx.body.email || ctx.body.phone || '').trim();
+  if (!identifier) throw new ApiError(400, 'Provide either an email address or phone number.');
+  const mail = identifier.includes('@') ? email(identifier) : null;
+  const phone = !identifier.includes('@') ? normalizePhone(identifier) : null;
   const pw = password(ctx.body.password);
   const displayName = optionalText(ctx.body.displayName, 'Display name', { max: 50 }) || name;
 
-  const exists = await get('SELECT 1 FROM users WHERE username = ? OR email = ?', name, mail);
-  if (exists) throw new ApiError(409, 'That username or email is already registered.');
+  const exists = await get('SELECT 1 FROM users WHERE username = ? OR email = ? OR phone = ?', name, mail, phone);
+  if (exists) throw new ApiError(409, 'That username, email or phone is already registered.');
 
-  const user = await get(`INSERT INTO users (username,email,password_hash,display_name,created_at)
-    VALUES (?,?,?,?,?) RETURNING *`, name, mail, hashPassword(pw), displayName, new Date().toISOString());
+  const user = await get(`INSERT INTO users (username,email,phone,password_hash,display_name,created_at)
+    VALUES (?,?,?,?,?,?) RETURNING *`, name, mail, phone, hashPassword(pw), displayName, new Date().toISOString());
   await startSession(ctx.res, user.id);
   ctx.status = 201;
   return { user: selfUser(user) };
@@ -47,9 +50,10 @@ async function register(ctx) {
 
 async function login(ctx) {
   rateLimit(`login:${ctx.ip}`, 10, 60_000);
-  const name = text(ctx.body.emailOrUsername, 'Email or username', { max: 120 }).toLowerCase();
+  const name = text(ctx.body.emailOrUsername, 'Email, phone or username', { max: 120 }).toLowerCase();
   const pw = String(ctx.body.password ?? '');
-  const user = await get('SELECT * FROM users WHERE email = ? OR username = ?', name, name);
+  const normalizedPhone = name.startsWith('+') ? normalizePhone(name) : null;
+  const user = await get('SELECT * FROM users WHERE email = ? OR phone = ? OR username = ?', name, normalizedPhone, name);
   if (!user || !verifyPassword(pw, user.password_hash)) throw new ApiError(401, 'Incorrect email/username or password.');
   if (user.status !== 'active') throw new ApiError(403, 'This account is blocked. Please contact the club.');
   await startSession(ctx.res, user.id);

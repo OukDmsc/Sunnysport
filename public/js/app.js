@@ -334,7 +334,7 @@ function loginView() {
   const error = h('p', { class: 'form-error', role: 'alert' });
   const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Sign in');
   const form = h('form', { class: 'form' },
-    field('Email or username', input('emailOrUsername', { required: true, autocomplete: 'username', placeholder: 'fan or fan@sunny.club' })),
+    field('Email, phone or username', input('emailOrUsername', { required: true, autocomplete: 'username', placeholder: 'fan, fan@sunny.club or +856...' })),
     field('Password', input('password', { type: 'password', required: true, autocomplete: 'current-password' })),
     error,
     submit
@@ -387,7 +387,7 @@ function registerView() {
   const form = h('form', { class: 'form' },
     field('Username', input('username', { required: true, minlength: 3, maxlength: 30, autocomplete: 'username', placeholder: 'sunnyfan' }), 'Letters, numbers, dots, dashes and underscores.'),
     field('Display name', input('displayName', { maxlength: 50, placeholder: 'How others see you (optional)' })),
-    field('Email', input('email', { type: 'email', required: true, autocomplete: 'email', placeholder: 'you@example.com' })),
+    field('Email or phone', input('identifier', { required: true, autocomplete: 'email', placeholder: 'you@example.com or +8562012345678' }), 'Provide an email address or phone number, either one is fine.'),
     field('Password', input('password', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' }), 'At least 8 characters.'),
     error,
     submit
@@ -404,7 +404,8 @@ function registerView() {
         body: {
           username: fd.get('username'),
           displayName: fd.get('displayName'),
-          email: fd.get('email'),
+          email: String(fd.get('identifier')).includes('@') ? fd.get('identifier') : undefined,
+          phone: String(fd.get('identifier')).startsWith('+') ? fd.get('identifier') : undefined,
           password: fd.get('password')
         }
       });
