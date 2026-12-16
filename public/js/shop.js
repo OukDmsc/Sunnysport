@@ -177,7 +177,16 @@ export async function cartView() {
     pageHeader('Your cart', t('{count} items ready to order.', { count: cart.count })),
     h('div', { class: 'cart-layout' },
       h('div', { class: 'card cart-list' }, ...items,
-        h('div', { class: 'cart-total' }, h('span', {}, 'Subtotal'), h('strong', {}, money(cart.totalCents)))
+        h('div', { class: 'cart-pricing' },
+          h('div', { class: 'row between' }, h('span', {}, 'Subtotal'), h('strong', {}, money(cart.subtotalCents))),
+          cart.membership
+            ? h('div', { class: 'row between membership-savings' },
+                h('span', {}, t('Membership discount ({percent}%)', { percent: cart.discountPercent })),
+                h('strong', {}, `−${money(cart.discountCents)}`)
+              )
+            : h('p', { class: 'muted small' }, t('No membership tier is assigned. Standard accounts receive no discount. Ask an Admin or Owner to assign one.')),
+          h('div', { class: 'row between cart-total' }, h('span', {}, 'Total'), h('strong', {}, money(cart.totalCents)))
+        )
       ),
       form
     )
@@ -202,9 +211,13 @@ export async function ordersView() {
           h('ul', { class: 'order-items' }, ...order.items.map((item) =>
             h('li', {}, h('span', {}, `${item.name} × ${item.qty}`), h('strong', {}, money(item.lineTotalCents)))
           )),
-          h('div', { class: 'row between' },
+          h('div', { class: 'row between wrap' },
             h('span', { class: 'muted small' }, order.address ? t('Deliver to: {address}', { address: order.address }) : ''),
-            h('strong', {}, money(order.totalCents))
+            h('div', { class: 'order-pricing' },
+              h('span', {}, t('Subtotal: {amount}', { amount: money(order.subtotalCents) })),
+              order.discountCents ? h('span', { class: 'membership-savings' }, t('Membership discount ({percent}%): −{amount}', { percent: order.discountPercent, amount: money(order.discountCents) })) : null,
+              h('strong', {}, money(order.totalCents))
+            )
           )
         )))
       : h('div', { class: 'card' }, emptyState('📦', 'No orders yet', 'Your shop orders will show up here.', h('a', { class: 'btn btn-primary', href: '#/shop' }, 'Go shopping')))

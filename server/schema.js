@@ -4,9 +4,10 @@ create extension if not exists citext;
 create table if not exists users (
   id bigserial primary key,
   username citext not null unique,
-  email citext not null unique,
+  email citext unique,
   password_hash text not null,
-  role text not null default 'user' check (role in ('user','staff','admin','owner')),
+  role text not null default 'user' check (role in ('user','staff','admin','owner','dev')),
+  membership_tier text not null default 'none' check (membership_tier in ('none','bronze','silver','gold','diamond')),
   status text not null default 'active' check (status in ('active','blocked')),
   display_name text not null,
   avatar text not null default '',
@@ -19,8 +20,36 @@ create table if not exists users (
   phone_verified_at text,
   created_at text not null
 );
+alter table users alter column email drop not null;
 alter table users add column if not exists phone text;
 alter table users add column if not exists phone_verified_at text;
+alter table users add column if not exists membership_tier text not null default 'none';
+alter table users drop constraint if exists users_role_check;
+alter table users add constraint users_role_check check (role in ('user','staff','admin','owner','dev'));
+do $membership$
+declare
+  membership_default text;
+begin
+  select column_default into membership_default
+  from information_schema.columns
+  where table_schema = 'public' and table_name = 'users' and column_name = 'membership_tier';
+
+  if membership_default like '%bronze%' then
+    alter table public.users drop constraint if exists users_membership_tier_check;
+    update public.users set membership_tier = 'none' where membership_tier = 'bronze';
+  end if;
+
+  alter table public.users alter column membership_tier set default 'none';
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.users'::regclass and conname = 'users_membership_tier_check'
+  ) then
+    alter table public.users add constraint users_membership_tier_check
+      check (membership_tier in ('none','bronze','silver','gold','diamond'));
+  end if;
+end;
+$membership$;
 
 create table if not exists sessions (
   token_hash text primary key,
@@ -72,12 +101,18 @@ create table if not exists orders (
   user_id bigint not null references users(id),
   status text not null default 'pending' check (status in ('pending','paid','shipped','completed','cancelled')),
   total_cents integer not null,
+  subtotal_cents integer not null default 0,
+  discount_cents integer not null default 0,
+  discount_percent integer not null default 0,
   contact_name text not null default '',
   contact_phone text not null default '',
   address text not null default '',
   note text not null default '',
   created_at text not null
 );
+alter table orders add column if not exists subtotal_cents integer not null default 0;
+alter table orders add column if not exists discount_cents integer not null default 0;
+alter table orders add column if not exists discount_percent integer not null default 0;
 
 create table if not exists order_items (
   id bigserial primary key,
@@ -108,10 +143,16 @@ create table if not exists bookings (
   start_hour integer not null,
   hours integer not null default 1,
   total_cents integer not null,
+  subtotal_cents integer not null default 0,
+  discount_cents integer not null default 0,
+  discount_percent integer not null default 0,
   status text not null default 'pending' check (status in ('pending','confirmed','cancelled','completed')),
   note text not null default '',
   created_at text not null
 );
+alter table bookings add column if not exists subtotal_cents integer not null default 0;
+alter table bookings add column if not exists discount_cents integer not null default 0;
+alter table bookings add column if not exists discount_percent integer not null default 0;
 
 create table if not exists players (
   id bigserial primary key,

@@ -246,6 +246,10 @@ h3 { font-size: 1.05rem; }
 .qty-control .icon-btn { width: 28px; height: 28px; }
 .cart-line { min-width: 70px; text-align: right; }
 .cart-total { display: flex; justify-content: space-between; padding-top: 1rem; border-top: 2px solid var(--line); font-size: 1.1rem; }
+.cart-pricing { display: grid; gap: .55rem; padding-top: 1rem; border-top: 2px solid var(--line); }
+.cart-pricing .cart-total { padding-top: .65rem; border-top: 1px solid var(--line); }
+.membership-savings { color: var(--green); }
+.order-pricing { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; text-align: right; }
 .checkout-card { position: sticky; top: calc(var(--header-h) + 1rem); }
 .order-card { display: flex; flex-direction: column; gap: .75rem; }
 .order-items { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .35rem; }
@@ -296,6 +300,24 @@ h3 { font-size: 1.05rem; }
 .profile-hero-info { flex: 1; min-width: 220px; }
 .profile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; align-items: start; }
 .profile-grid .card { display: flex; flex-direction: column; gap: .8rem; }
+.membership-section { margin: 1.5rem 0; }
+.membership-tier-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; }
+.membership-tier { min-height: 190px; padding: 1rem; display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; border: 1px solid var(--line); border-top: 4px solid var(--tier-color); border-radius: var(--radius); background: var(--tier-bg); }
+.membership-tier.is-current { box-shadow: 0 0 0 2px var(--tier-color); }
+.membership-tier h3, .membership-tier p { margin: 0; }
+.membership-icon { font-size: 1.65rem; }
+.membership-discount { margin-top: auto; font-size: 2rem; line-height: 1; color: var(--tier-color); }
+.tier-bronze { --tier-color: #8c4f30; --tier-bg: #fff7f1; }
+.tier-silver { --tier-color: #5d7084; --tier-bg: #f3f7fa; }
+.tier-gold { --tier-color: #987000; --tier-bg: #fff9e8; }
+.tier-diamond { --tier-color: #087c91; --tier-bg: #edfbfd; }
+.badge-bronze { background: #f6e5d9; color: #713e25; }
+.badge-silver { background: #e8eef3; color: #465769; }
+.badge-gold { background: #fff0bd; color: #765800; }
+.badge-diamond { background: #dff7fb; color: #076679; }
+.avatar-upload-row { display: flex; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.avatar-upload-preview { padding-top: 1.3rem; }
+.avatar-upload-controls { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: .7rem; }
 .social-preview { display: flex; gap: .5rem; flex-wrap: wrap; }
 .social-pill { display: inline-flex; gap: .4rem; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .7rem; font-size: .85rem; font-weight: 600; }
 .social-pill:hover { border-color: var(--sun); }

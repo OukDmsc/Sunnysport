@@ -6,12 +6,26 @@ import {
 import { hashPassword, randomToken, sha256, verifyPassword } from '../security.js';
 import { normalizePhone, requestOtp, verifyOtp } from '../otp.js';
 
-function username(value) {
+export function username(value) {
   const out = text(value, 'Username', { min: 3, max: 30 });
   if (!/^[A-Za-z0-9_.-]+$/.test(out)) {
     throw new ApiError(400, 'Username may only use letters, numbers, dots, dashes and underscores.');
   }
   return out;
+}
+
+function profileAvatar(value, current) {
+  if (value === undefined) return current;
+  const avatar = optionalText(value, 'Avatar', { max: 700_000 });
+  if (!avatar) return '';
+  if (avatar.startsWith('data:')) {
+    if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)) {
+      throw new ApiError(400, 'Upload a JPEG, PNG or WebP profile photo.');
+    }
+    return avatar;
+  }
+  if (avatar.length > 500) throw new ApiError(400, 'Avatar URLs must be at most 500 characters.');
+  return avatar;
 }
 
 async function register(ctx) {
@@ -99,7 +113,7 @@ async function updateProfile(ctx) {
   const b = ctx.body;
   const displayName = b.displayName !== undefined ? text(b.displayName, 'Display name', { max: 50 }) : u.display_name;
   const bio = b.bio !== undefined ? optionalText(b.bio, 'Bio', { max: 300 }) : u.bio;
-  const avatar = b.avatar !== undefined ? optionalText(b.avatar, 'Avatar', { max: 500 }) : u.avatar;
+  const avatar = profileAvatar(b.avatar, u.avatar);
   const favoriteClub = b.favoriteClub !== undefined ? optionalText(b.favoriteClub, 'Favourite club', { max: 80 }) : u.favorite_club;
   const facebook = b.facebook !== undefined ? optionalText(b.facebook, 'Facebook', { max: 100 }) : u.facebook;
   const tiktok = b.tiktok !== undefined ? optionalText(b.tiktok, 'TikTok', { max: 100 }) : u.tiktok;

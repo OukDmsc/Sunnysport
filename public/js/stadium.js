@@ -52,7 +52,9 @@ export async function stadiumView() {
         onclick: () => openBooking(selected, dateInput.value, slot)
       },
         h('strong', {}, hourLabel(slot.hour)),
-        h('small', {}, slot.available ? money(slot.priceCents) : t('Booked'))
+        h('small', {}, slot.available
+          ? `${money(slot.priceCents)}${slot.discountPercent ? ` · ${slot.discountPercent}% off` : ''}`
+          : t('Booked'))
       ));
       if (data.slots.every((s) => !s.available)) {
         children.push(h('p', { class: 'muted slot-note' }, t('Every hour is booked on this date. Try another day.')));
@@ -68,7 +70,7 @@ export async function stadiumView() {
     formModal({
       title: t('{name} · {date} · {time}', { name: pitch.name, date: fmtDate(`${date}T00:00:00`), time: hourLabel(slot.hour) }),
       submitLabel: t('Request booking'),
-      note: t('Weekly rates apply: weekdays $10 until 17:00 and $15 after; weekends $15 until 17:00 and $20 after. Staff confirm your booking at the club.'),
+      note: `${t('Weekly rates apply: weekdays $10 until 5:00 PM and $15 after; weekends $15 until 5:00 PM and $20 after. Staff confirm your booking at the club.')}${state.me.membership ? ` ${t('{name} members save {percent}% on this booking.', { name: t(state.me.membership.name), percent: state.me.membership.discountPercent })}` : ` ${t('Standard accounts receive no member discount.')}`}`,
       fields: [
         {
           name: 'hours', label: t('How many hours?'), type: 'select', value: '1',
@@ -101,7 +103,7 @@ export async function stadiumView() {
             h('div', { class: 'row between wrap' },
               h('div', {},
                 h('h3', {}, `${b.pitchName} · ${fmtDate(`${b.date}T00:00:00`)}`),
-                h('p', { class: 'muted small' }, `${hourLabel(b.startHour)} - ${hourLabel(b.startHour + b.hours)} · ${money(b.totalCents)}${b.note ? ` · ${b.note}` : ''}`)
+                h('p', { class: 'muted small' }, `${hourLabel(b.startHour)} - ${hourLabel(b.startHour + b.hours)} · ${money(b.totalCents)}${b.discountCents ? ` · ${t('Saved {amount}', { amount: money(b.discountCents) })}` : ''}${b.note ? ` · ${b.note}` : ''}`)
               ),
               h('div', { class: 'row' },
                 statusBadge(b.status),
@@ -148,7 +150,7 @@ export async function stadiumView() {
       ),
       h('div', { class: 'info-card' },
         h('strong', {}, t('Court rates')),
-        h('p', { class: 'muted small' }, t('Open 08:00-21:00. Weekdays: $10 until 17:00, $15 after. Weekends: $15 until 17:00, $20 after.'))
+        h('p', { class: 'muted small' }, t('Open 8:00 AM-9:00 PM. Weekdays: $10 until 5:00 PM, $15 after. Weekends: $15 until 5:00 PM, $20 after.'))
       ),
       h('div', { class: 'slot-legend' },
         h('span', {}, h('i', { class: 'dot free' }), t('Available')),

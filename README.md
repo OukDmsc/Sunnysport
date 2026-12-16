@@ -10,7 +10,8 @@ The interface is available in **English** and **ខ្មែរ (Khmer)**. Data 
 
 | Area | What you get |
 | --- | --- |
-| **Accounts** | Register, sign in, sign out, profile page, avatar, bio, favourite club |
+| **Accounts** | Register, sign in, sign out, editable profile with photo upload, bio and favourite club |
+| **Membership** | Bronze 5%, Silver 10%, Gold 15%, Diamond 20% discounts on shop orders and pitch bookings |
 | **Account recovery** | Email recovery link, phone OTP recovery, password change |
 | **Phone OTP** | Verify a phone in your profile, sign in with a code, recover a password with a code |
 | **Shop** | Product catalogue, search/categories, cart, checkout, order history |
@@ -19,7 +20,7 @@ The interface is available in **English** and **ខ្មែរ (Khmer)**. Data 
 | **Teams** | Create/join/leave teams, team leader, coach, member roles, leadership transfer |
 | **Team rosters** | Coach/player profiles with roles, jersey numbers, photos and manager-only contact details |
 | **Team requests** | Members request a team; owner/admin/staff approve it and the requester becomes leader |
-| **Court rates** | Weekdays $10 (08:00-17:00) / $15 (17:00-21:00); weekends $15 / $20 |
+| **Court rates** | Weekdays $10 (8:00 AM-5:00 PM) / $15 (5:00 PM-9:00 PM); weekends $15 / $20 |
 | **Branding** | Club crest logo, logo-based colours, and a per-user accent colour picker |
 | **Roles** | `user` → `staff` → `admin` → `owner` with a full admin panel |
 | **Admin panel** | Overview stats, products, pitches, bookings, orders, players, member accounts |
@@ -59,8 +60,10 @@ npm test      # run the API test suite against TEST_DATABASE_URL
 For an existing deployment with `AUTO_MIGRATE=0`, apply
 `supabase/migrations/20261215000000_team_roster_members.sql` once to add the
 team roster table and `supabase/migrations/20261215000001_sunny_stadium_9v9.sql`
-once to add Sunny Stadium 9v9 and retire the other pitches. Startup applies the
-same pitch update when it is missing.
+once to add Sunny Stadium 9v9 and retire the other pitches. Apply
+`supabase/migrations/20261216000000_membership_discounts.sql` to add membership
+tiers and saved discount totals. Startup applies the same pitch update when it
+is missing.
 
 ---
 
@@ -103,6 +106,21 @@ INFOBIP_SENDER=SunnyClub
 
 Without these values, a **test code** is shown on screen and printed in the server console when `NODE_ENV` is not `production`. Codes expire after 5 minutes, allow 5 attempts, and are stored hashed.
 
+## Operations dashboard and Telegram alerts
+
+Staff, admins and the owner can use **Profile → Admin panel** to review recent activity and manage shop orders, pitch bookings and other club operations. Booking times are displayed in AM/PM format.
+
+Standard accounts without an assigned tier receive no discount. Members see all four tiers on their profile: Bronze (Basic Member, 5%), Silver (Standard Member, 10%), Gold (Premium Member, 15%) and Diamond (VIP Member, 20%). Admins and the owner can assign or remove a tier for another account in **Admin panel → Users**; users cannot assign a tier to themselves. The server applies the discount to shop orders and pitch bookings and saves the discount on each transaction.
+
+To notify a staff Telegram group about new orders, new bookings and status changes, create a bot with Telegram's BotFather, add it to the staff group, and configure these server-side environment variables. The club bot is [@sunnysport_bot](https://t.me/sunnysport_bot):
+
+```env
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_CHAT_ID=...
+```
+
+Keep the bot token private. The dashboard's **Alerts** tab shows whether delivery is configured and can send a test alert. Telegram outages do not prevent orders or bookings from being saved.
+
 ---
 
 ## Configuration
@@ -117,6 +135,7 @@ Without these values, a **test code** is shown on screen and printed in the serv
 | `AUTO_MIGRATE` | `1` | Set `0` to skip the schema check |
 | `PG_POOL_MAX` | `5` (`1` on Vercel) | Postgres pool size |
 | `INFOBIP_BASE_URL` / `INFOBIP_API_KEY` / `INFOBIP_SENDER` | - | Real OTP SMS |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | - | Optional staff-group alerts for orders and pitch bookings |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_MODEL` | - | Optional LLM for Sunny AI |
 
 Example (PowerShell):

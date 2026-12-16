@@ -2,7 +2,9 @@ import { all, get, run } from '../db.js';
 import {
   ApiError, getPitchBookingTotal, idParam, integer, oneOf, optionalText, requireRole, route, text
 } from '../lib.js';
-import { CLUB_HOURS, minPriceCents, priceForHour, pricingSummary } from '../pricing.js';
+import { CLUB_HOURS, formatHour, minPriceCents, priceForHour, pricingSummary } from '../pricing.js';
+import { membershipDiscount, membershipTier } from '../membership.js';
+import { sendTelegramAlert } from '../telegram.js';
 
 const pitchOut = (p) => ({
   id: p.id, name: p.name, kind: p.kind, surface: p.surface, pricePerHourCents: p.price_per_hour_cents,
@@ -13,6 +15,9 @@ const pitchOut = (p) => ({
 const bookingOut = (b) => ({
   id: b.id, pitchId: b.pitch_id, pitchName: b.pitch_name || null, userId: b.user_id,
   userName: b.user_name || null, date: b.date, startHour: b.start_hour, hours: b.hours,
+  subtotalCents: b.subtotal_cents || b.total_cents,
+  discountCents: b.discount_cents || 0,
+  discountPercent: b.discount_percent || 0,
   totalCents: b.total_cents, status: b.status, note: b.note, createdAt: b.created_at
 });
 
@@ -48,7 +53,7 @@ function pitchValues(body, existing = null) {
 }
 
 async function listPitches(ctx) {
-  const staff = ctx.user && ['staff', 'admin', 'owner'].includes(ctx.user.role);
+  const staff = ctx.user && ['staff', 'admin', 'owner', 'dev'].includes(ctx.user.role);
   const allPitches = staff && ctx.query.get('all') === '1';
   const rows = await all(`SELECT * FROM pitches ${allPitches ? '' : 'WHERE active = 1'} ORDER BY name`);
   return { pitches: rows.map(pitchOut), pricing: pricingSummary() };
@@ -89,13 +94,18 @@ async function pitchSlots(ctx) {
   const open = Math.max(pitch.open_hour, CLUB_HOURS.open);
   const close = Math.min(pitch.close_hour, CLUB_HOURS.close);
   const slots = [];
+  const tier = ctx.user ? membershipTier(ctx.user.membership_tier) : null;
   for (let hour = open; hour < close; hour++) {
     const available = !booked.some((b) => b.start_hour < hour + 1 && b.start_hour + b.hours > hour);
+    const subtotalCents = priceForHour(date, hour);
+    const discountCents = tier ? membershipDiscount(subtotalCents, tier.id) : 0;
     slots.push({
       hour,
-      label: `${String(hour).padStart(2, '0')}:00 - ${String(hour + 1).padStart(2, '0')}:00`,
+      label: `${formatHour(hour)} - ${formatHour(hour + 1)}`,
       available,
-      priceCents: priceForHour(date, hour)
+      priceCents: subtotalCents - discountCents,
+      subtotalCents,
+      discountPercent: tier?.discountPercent || 0
     });
   }
   return { date, pitch: pitchOut(pitch), slots };
@@ -107,22 +117,27 @@ async function createBooking(ctx) {
   const startHour = integer(ctx.body.startHour, 'Start hour', { min: 0, max: 23 });
   const hours = integer(ctx.body.hours ?? 1, 'Hours', { min: 1, max: 4 });
   const note = optionalText(ctx.body.note, 'Note', { max: 300 });
-  const { pitch, total } = await getPitchBookingTotal(pitchId, date, startHour, hours);
+  const { pitch, total: subtotal } = await getPitchBookingTotal(pitchId, date, startHour, hours);
+  const tier = membershipTier(ctx.user.membership_tier);
+  const discount = membershipDiscount(subtotal, ctx.user.membership_tier);
+  const discountPercent = tier?.discountPercent || 0;
+  const total = subtotal - discount;
 
   const conflict = await get(`SELECT 1 FROM bookings WHERE pitch_id = ? AND date = ? AND status != 'cancelled'
     AND start_hour < ? AND start_hour + hours > ?`, pitch.id, date, startHour + hours, startHour);
   if (conflict) throw new ApiError(409, 'That time is already booked. Please pick another slot.');
 
-  const booking = await get(`INSERT INTO bookings (pitch_id,user_id,date,start_hour,hours,total_cents,status,note,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?) RETURNING *`, pitch.id, ctx.user.id, date, startHour, hours, total, 'pending', note, new Date().toISOString());
+  const booking = await get(`INSERT INTO bookings (pitch_id,user_id,date,start_hour,hours,total_cents,subtotal_cents,discount_cents,discount_percent,status,note,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`, pitch.id, ctx.user.id, date, startHour, hours, total, subtotal, discount, discountPercent, 'pending', note, new Date().toISOString());
   ctx.status = 201;
   const row = await get(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
     JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.id = ?`, booking.id);
+  await sendTelegramAlert(`New booking #${row.id}\nMember: ${row.user_name}\nPitch: ${row.pitch_name}\nDate: ${row.date}\nTime: ${formatHour(row.start_hour)} - ${formatHour(row.start_hour + row.hours)}\nMember discount: ${row.discount_percent}%\nTotal: ${(row.total_cents / 100).toFixed(2)} ${process.env.CURRENCY || 'USD'}\nStatus: ${row.status}`);
   return { booking: bookingOut(row) };
 }
 
 async function listBookings(ctx) {
-  const staff = ['staff', 'admin', 'owner'].includes(ctx.user.role);
+  const staff = ['staff', 'admin', 'owner', 'dev'].includes(ctx.user.role);
   const allBookings = staff && ctx.query.get('all') === '1';
   const rows = allBookings
     ? await all(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
@@ -135,7 +150,7 @@ async function listBookings(ctx) {
 async function updateBooking(ctx) {
   const b = await get('SELECT * FROM bookings WHERE id = ?', idParam(ctx.params.id));
   if (!b) throw new ApiError(404, 'Booking not found.');
-  const staff = ['staff', 'admin', 'owner'].includes(ctx.user.role);
+  const staff = ['staff', 'admin', 'owner', 'dev'].includes(ctx.user.role);
   const status = oneOf(ctx.body.status, 'Status', ['pending', 'confirmed', 'cancelled', 'completed']);
 
   if (staff) {
@@ -149,6 +164,7 @@ async function updateBooking(ctx) {
   }
   const row = await get(`SELECT b.*, p.name AS pitch_name, u.display_name AS user_name FROM bookings b
     JOIN pitches p ON p.id = b.pitch_id JOIN users u ON u.id = b.user_id WHERE b.id = ?`, b.id);
+  if (b.status !== row.status) await sendTelegramAlert(`Booking #${row.id} for ${row.user_name} changed to ${row.status}.`);
   return { booking: bookingOut(row) };
 }
 

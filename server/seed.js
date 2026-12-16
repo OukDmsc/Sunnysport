@@ -9,6 +9,25 @@ export async function seed() {
       VALUES (?,?,?,?,?,?,?)`, 'Sunny Stadium 9v9', '9v9', 'Natural grass', 1000, 8, 21, '🏟️');
   }
   await run("UPDATE pitches SET active = 0 WHERE name IN ('Sunny Arena','Sunny Court 7','Sunny Futsal')");
+
+  const privileged = [
+    ['ddomm7', process.env.SUNNY_DEV_PASSWORD, 'dev'],
+    ['makara', process.env.SUNNY_OWNER_PASSWORD, 'owner'],
+    ['keooukdom', process.env.SUNNY_ADMIN_PASSWORD, 'admin']
+  ];
+  for (const [username, password, role] of privileged) {
+    if (!password) continue;
+    const current = await get('SELECT id FROM users WHERE username = ?', username);
+    if (current) {
+      await run('UPDATE users SET password_hash = ?, role = ?, email = NULL, status = ? WHERE id = ?',
+        hashPassword(password), role, 'active', current.id);
+    } else {
+      await run(`INSERT INTO users
+        (username,email,password_hash,role,display_name,status,created_at)
+        VALUES (?,NULL,?,?,?, 'active',?)`,
+      username, hashPassword(password), role, username, new Date().toISOString());
+    }
+  }
   if (existing.n > 0) return;
 
   const now = new Date().toISOString();

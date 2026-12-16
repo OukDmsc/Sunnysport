@@ -1,7 +1,7 @@
 import {
   state, api, h, frag, avatar, badge, statusBadge, roleBadge, pageHeader, emptyState,
   signInPrompt, toast, formModal, confirmDialog, money, fmtDate, fmtDateTime,
-  isStaff, isAdmin, reloadView
+  hourLabel, isStaff, isAdmin, reloadView
 } from './core.js';
 import { t } from './i18n.js';
 
@@ -22,7 +22,10 @@ function table(head, rows) {
 
 const select = (value, options, onchange, label) => h('select', {
   'aria-label': label, value, onchange: (event) => onchange(event.target.value)
-}, ...options.map((option) => h('option', { value: option, selected: option === value }, option)));
+}, ...options.map((option) => {
+  const [optionValue, optionLabel] = Array.isArray(option) ? option : [option, option];
+  return h('option', { value: optionValue, selected: optionValue === value }, optionLabel);
+}));
 
 export async function adminView(ctx) {
   if (!state.me) return signInPrompt('Sign in to manage the club.');
@@ -39,6 +42,7 @@ export async function adminView(ctx) {
     ['pitches', '🏟️ Pitches'],
     ['bookings', '📅 Bookings'],
     ['orders', '📦 Orders'],
+    ['alerts', '🔔 Alerts'],
     ['players', '⚽ Players'],
     ['team-requests', '📝 Team requests'],
     ...(isAdmin() ? [['users', '👥 Users']] : [])
@@ -61,6 +65,7 @@ async function renderTab(tab) {
   if (tab === 'pitches') return pitchesTab();
   if (tab === 'bookings') return bookingsTab();
   if (tab === 'orders') return ordersTab();
+  if (tab === 'alerts') return alertsTab();
   if (tab === 'players') return playersTab();
   if (tab === 'team-requests') return teamRequestsTab();
   if (tab === 'users') return usersTab();
@@ -70,7 +75,9 @@ async function renderTab(tab) {
 /* ------------------------------- Overview ----------------------------- */
 
 async function overviewTab() {
-  const { stats } = await api('/api/admin/stats');
+  const [{ stats }, { activity }] = await Promise.all([
+    api('/api/admin/stats'), api('/api/admin/activity')
+  ]);
   return frag(
     h('div', { class: 'stats-grid' },
       statCard('👥', 'Members', stats.users),
@@ -90,6 +97,48 @@ async function overviewTab() {
         h('a', { class: 'attention-item', href: '#/admin?tab=products' }, h('strong', {}, stats.products), h('span', {}, 'products in the shop')),
         h('a', { class: 'attention-item', href: '#/admin?tab=users' }, h('strong', {}, stats.users), h('span', {}, 'member accounts'))
       )
+    ),
+    h('section', { class: 'section' },
+      h('div', { class: 'section-head' },
+        h('div', {}, h('h2', {}, 'Recent activity'), h('p', { class: 'muted' }, 'Latest shop orders and pitch bookings.'))),
+      activity.length ? table(['Activity', 'Member', 'Details', 'Created', 'Status'], activity.map((item) => [
+        `${item.kind} ${item.reference}`,
+        item.person,
+        item.kind === 'Order'
+          ? money(item.totalCents)
+          : `${item.pitchName} · ${fmtDate(`${item.date}T00:00:00`)} · ${hourLabel(item.startHour)} - ${hourLabel(item.startHour + item.hours)}`,
+        fmtDateTime(item.createdAt),
+        statusBadge(item.status)
+      ])) : h('div', { class: 'muted' }, 'No recent orders or bookings.')
+    )
+  );
+}
+
+/* ------------------------------- Alerts ------------------------------ */
+
+async function alertsTab() {
+  const { configured } = await api('/api/admin/telegram');
+  const sendTest = async () => {
+    try {
+      await api('/api/admin/telegram/test', { method: 'POST', body: {} });
+      toast('Test alert sent to Telegram', 'success');
+    } catch (err) { toast(err.message, 'error'); }
+  };
+
+  return frag(
+    h('h2', {}, 'Telegram alerts'),
+    h('div', { class: 'card' },
+      h('div', { class: 'row between wrap' },
+        h('div', {},
+          h('strong', {}, 'Delivery status'),
+          h('p', { class: 'muted small' }, configured ? 'Telegram is configured for this environment.' : 'Telegram is not configured for this environment.')
+        ),
+        badge(configured ? 'Connected' : 'Not configured', configured ? 'green' : 'grey')
+      ),
+      h('p', { class: 'muted small' }, 'Alerts cover new orders, new pitch bookings, and order or booking status changes.'),
+      configured
+        ? h('button', { class: 'btn btn-primary', type: 'button', onclick: sendTest }, 'Send test alert')
+        : h('p', { class: 'muted small' }, 'Configure TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the server environment. Add the bot to the staff group to deliver alerts there.')
     )
   );
 }
@@ -161,8 +210,8 @@ async function pitchesTab() {
       { name: 'kind', label: 'Type', value: pitch?.kind || 'Football', placeholder: '11v11, 7v7, Futsal…' },
       { name: 'surface', label: 'Surface', value: pitch?.surface || 'Grass' },
       { name: 'price', label: 'Price per hour', type: 'number', min: 0, step: '0.01', required: true, value: pitch ? (pitch.pricePerHourCents / 100).toFixed(2) : '' },
-      { name: 'openHour', label: 'Opens (hour, 0-23)', type: 'number', min: 0, max: 23, value: pitch?.openHour ?? 6 },
-      { name: 'closeHour', label: 'Closes (hour, 1-24)', type: 'number', min: 1, max: 24, value: pitch?.closeHour ?? 23 },
+      { name: 'openHour', label: 'Opens at', type: 'select', value: pitch?.openHour ?? 8, options: Array.from({ length: 13 }, (_, i) => [String(i + 8), hourLabel(i + 8)]) },
+      { name: 'closeHour', label: 'Closes at', type: 'select', value: pitch?.closeHour ?? 21, options: Array.from({ length: 13 }, (_, i) => [String(i + 9), hourLabel(i + 9)]) },
       { name: 'image', label: 'Image (emoji or URL)', value: pitch?.image },
       { name: 'active', label: 'Open for booking', type: 'checkbox', value: pitch ? pitch.active : true }
     ],
@@ -193,7 +242,7 @@ async function pitchesTab() {
       h('div', { class: 'row' }, h('span', { class: 'mini-media' }, pitch.image || '🏟️'), h('strong', {}, pitch.name)),
       `${pitch.kind} · ${pitch.surface}`,
       money(pitch.pricePerHourCents),
-      `${pitch.openHour}:00 - ${pitch.closeHour}:00`,
+      `${hourLabel(pitch.openHour)} - ${hourLabel(pitch.closeHour)}`,
       pitch.active ? badge('open', 'green') : badge('closed', 'red'),
       h('div', { class: 'row' },
         h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => openForm(pitch) }, 'Edit'),
@@ -222,7 +271,7 @@ async function bookingsTab() {
       booking.pitchName,
       booking.userName,
       fmtDate(`${booking.date}T00:00:00`),
-      `${String(booking.startHour).padStart(2, '0')}:00 (${booking.hours}h)`,
+      `${hourLabel(booking.startHour)} - ${hourLabel(booking.startHour + booking.hours)}`,
       money(booking.totalCents),
       select(booking.status, statuses, (value) => update(booking, value), `Status for booking ${booking.id}`)
     ])) : h('div', { class: 'card' }, emptyState('📅', 'No bookings yet', 'Bookings will appear here.'))
@@ -358,9 +407,11 @@ async function teamRequestsTab() {
 /* -------------------------------- Users ------------------------------- */
 
 async function usersTab() {
-  const { users } = await api('/api/admin/users');
+  const [{ users }, { membershipTiers }] = await Promise.all([
+    api('/api/admin/users'), api('/api/config')
+  ]);
   const me = state.me;
-  const roles = ['user', 'staff', 'admin', 'owner'];
+  const roles = ['dev', 'owner', 'admin', 'staff', 'user'];
 
   const setRole = async (user, role) => {
     try {
@@ -378,17 +429,52 @@ async function usersTab() {
       reloadView();
     } catch (err) { toast(err.message, 'error'); }
   };
-  const canManageStatus = (user) => user.id !== me.id && user.role !== 'owner' &&
-    (me.role === 'owner' || ['user', 'staff'].includes(user.role));
+  const createAccount = () => formModal({
+    title: 'New staff or privileged account',
+    submitLabel: 'Create account',
+    fields: [
+      { name: 'username', label: 'Username', required: true },
+      { name: 'password', label: 'Password', type: 'password', required: true },
+      { name: 'role', label: 'Role', type: 'select', options: [['staff', 'Staff'], ['admin', 'Admin'], ['owner', 'Owner'], ['dev', 'Dev']], value: 'staff' }
+    ],
+    onSubmit: async (values) => {
+      await api('/api/admin/users', { method: 'POST', body: values });
+      toast('Account created', 'success');
+      reloadView();
+    }
+  });
+  const setMembership = async (user, membershipTier) => {
+    try {
+      await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body: { membershipTier } });
+      toast(t('Membership updated for {name}', { name: user.displayName }), 'success');
+      reloadView();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const canManageStatus = (user) => user.id !== me.id &&
+    ['dev', 'owner', 'admin'].includes(me.role);
+  const membershipTone = { bronze: 'bronze', silver: 'silver', gold: 'gold', diamond: 'diamond' };
+  const canSetRole = (user) => user.id !== me.id &&
+    ['dev', 'owner', 'admin'].includes(me.role);
 
   return frag(
-    h('h2', {}, 'Member accounts'),
-    table(['Member', 'Email', 'Role', 'Status', 'Joined', 'Actions'], users.map((user) => [
+    h('div', { class: 'row between wrap' },
+      h('h2', {}, 'Member accounts'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: createAccount }, 'New account')
+    ),
+    table(['Member', 'Email', 'Role', 'Membership', 'Status', 'Joined', 'Actions'], users.map((user) => [
       h('div', { class: 'row' }, avatar(user.avatar, user.displayName, 'sm'), h('strong', {}, user.displayName), h('span', { class: 'muted small' }, `@${user.username}`)),
       user.email,
-      me.role === 'owner' && user.id !== me.id && user.role !== 'owner'
+      canSetRole(user)
         ? select(user.role, roles, (value) => setRole(user, value), `Role for ${user.displayName}`)
         : roleBadge(user.role),
+      user.id === me.id
+        ? user.membership
+          ? badge(`${t(user.membership.name)} · ${user.membership.discountPercent}%`, membershipTone[user.membership.id])
+          : badge('Standard · no discount', 'grey')
+        : select(user.membership?.id || 'none', [
+            ['none', t('Standard · no tier')],
+            ...membershipTiers.map((tier) => [tier.id, `${t(tier.name)} · ${tier.discountPercent}%`])
+          ], (value) => setMembership(user, value), `Membership for ${user.displayName}`),
       statusBadge(user.status),
       fmtDate(user.createdAt),
       canManageStatus(user)

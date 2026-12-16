@@ -5,6 +5,8 @@ process.env.NODE_ENV = 'test';
 process.env.DISABLE_RATE_LIMIT = '1';
 delete process.env.OPENAI_API_KEY;
 delete process.env.INFOBIP_API_KEY;
+delete process.env.TELEGRAM_BOT_TOKEN;
+delete process.env.TELEGRAM_CHAT_ID;
 if (!process.env.TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL is required. Add it to .env.local (see README).');
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -58,6 +60,10 @@ test('health, config and seeded content are available', async () => {
   assert.equal(config.data.currency, 'USD');
   assert.equal(config.data.aiMode, 'local');
   assert.deepEqual(config.data.languages, ['en', 'km']);
+  assert.deepEqual(config.data.membershipTiers.map((tier) => [tier.id, tier.memberType, tier.discountPercent]), [
+    ['bronze', 'Basic Member', 5], ['silver', 'Standard Member', 10],
+    ['gold', 'Premium Member', 15], ['diamond', 'VIP Member', 20]
+  ]);
 
   const products = await api('/api/products');
   assert.ok(products.data.products.length >= 10);
@@ -85,7 +91,17 @@ test('existing stadium pitches are retired in favor of Sunny Stadium 9v9', async
 });
 
 test('court pricing follows the weekday/weekend schedule', async () => {
-  const { priceForHour, bookingTotal } = await import('../server/pricing.js');
+  const { priceForHour, bookingTotal, formatHour } = await import('../server/pricing.js');
+  const { MEMBERSHIP_TIERS, membershipDiscount, membershipTier } = await import('../server/membership.js');
+  assert.equal(formatHour(0), '12:00 AM');
+  assert.equal(formatHour(8), '8:00 AM');
+  assert.equal(formatHour(12), '12:00 PM');
+  assert.equal(formatHour(17), '5:00 PM');
+  assert.deepEqual(MEMBERSHIP_TIERS.map((tier) => tier.discountPercent), [5, 10, 15, 20]);
+  assert.deepEqual(MEMBERSHIP_TIERS.map((tier) => membershipDiscount(10_000, tier.id)), [500, 1000, 1500, 2000]);
+  assert.equal(membershipTier('none'), null);
+  assert.equal(membershipDiscount(10_000, 'none'), 0);
+  assert.equal(membershipDiscount(10_000, undefined), 0);
   assert.equal(priceForHour('2026-12-21', 9), 1000);  // Monday daytime
   assert.equal(priceForHour('2026-12-21', 18), 1500); // Monday evening
   assert.equal(priceForHour('2026-12-19', 9), 1500);  // Saturday daytime
@@ -105,6 +121,7 @@ test('register, session, profile update and logout', async () => {
   assert.equal(reg.status, 201, JSON.stringify(reg.data));
   assert.equal(reg.data.user.displayName, 'Test Player');
   assert.equal(reg.data.user.role, 'user');
+  assert.equal(reg.data.user.membership, null);
   assert.equal(reg.data.user.password_hash, undefined);
 
   const me = await api('/api/auth/me', { session: 'new' });
@@ -113,12 +130,17 @@ test('register, session, profile update and logout', async () => {
 
   const patch = await api('/api/me', {
     method: 'PATCH',
-    body: { displayName: 'Renamed Player', bio: 'Hello', favoriteClub: 'Sunny FC', facebook: 'myfacebook', tiktok: '@mytiktok', telegram: '@mytelegram' },
+    body: { displayName: 'Renamed Player', bio: 'Hello', avatar: 'data:image/jpeg;base64,/9j/2Q==', favoriteClub: 'Sunny FC', facebook: 'myfacebook', tiktok: '@mytiktok', telegram: '@mytelegram' },
     session: 'new'
   });
   assert.equal(patch.status, 200);
   assert.equal(patch.data.user.displayName, 'Renamed Player');
+  assert.equal(patch.data.user.avatar, 'data:image/jpeg;base64,/9j/2Q==');
   assert.equal(patch.data.user.social.telegram, '@mytelegram');
+  const unsafePhoto = await api('/api/me', {
+    method: 'PATCH', body: { avatar: 'data:image/svg+xml;base64,PHN2Zz4=' }, session: 'new'
+  });
+  assert.equal(unsafePhoto.status, 400);
 
   const out = await api('/api/auth/logout', { method: 'POST', session: 'new' });
   assert.equal(out.status, 200);
@@ -137,6 +159,8 @@ test('login rejects a wrong password and accepts seeded users', async () => {
 });
 
 test('shop: staff can add products, a fan can buy and staff can fulfil', async () => {
+  const fan = (await api('/api/admin/users', { session: 'admin' })).data.users.find((user) => user.username === 'fan');
+  await api(`/api/admin/users/${fan.id}`, { method: 'PATCH', body: { membershipTier: 'bronze' }, session: 'admin' });
   const denied = await api('/api/products', {
     method: 'POST', body: { name: 'Denied', priceCents: 100 }, session: 'fan'
   });
@@ -153,7 +177,9 @@ test('shop: staff can add products, a fan can buy and staff can fulfil', async (
   const add = await api('/api/cart', { method: 'POST', body: { productId, qty: 2 }, session: 'fan' });
   assert.equal(add.status, 200);
   assert.equal(add.data.count, 2);
-  assert.equal(add.data.totalCents, 3800);
+  assert.equal(add.data.subtotalCents, 3800);
+  assert.equal(add.data.discountCents, 190);
+  assert.equal(add.data.totalCents, 3610);
 
   const order = await api('/api/orders', {
     method: 'POST',
@@ -161,7 +187,10 @@ test('shop: staff can add products, a fan can buy and staff can fulfil', async (
     session: 'fan'
   });
   assert.equal(order.status, 201, JSON.stringify(order.data));
-  assert.equal(order.data.order.totalCents, 3800);
+  assert.equal(order.data.order.subtotalCents, 3800);
+  assert.equal(order.data.order.discountCents, 190);
+  assert.equal(order.data.order.discountPercent, 5);
+  assert.equal(order.data.order.totalCents, 3610);
   assert.equal(order.data.order.items[0].qty, 2);
 
   const stock = await api(`/api/products/${productId}`);
@@ -175,14 +204,16 @@ test('shop: staff can add products, a fan can buy and staff can fulfil', async (
 
   const mine = await api('/api/orders', { session: 'fan' });
   assert.ok(mine.data.orders.some((o) => o.id === order.data.order.id));
+  await api(`/api/admin/users/${fan.id}`, { method: 'PATCH', body: { membershipTier: 'none' }, session: 'admin' });
 });
 
 test('stadium: slots, booking, conflict detection and cancellation', async () => {
   const pitches = await api('/api/pitches');
   const pitch = pitches.data.pitches[0];
   const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
-  const slots = await api(`/api/pitches/${pitch.id}/slots?date=${date}`);
+  const slots = await api(`/api/pitches/${pitch.id}/slots?date=${date}`, { session: 'fan' });
   assert.equal(slots.status, 200);
+  assert.equal(slots.data.slots[0].label, '8:00 AM - 9:00 AM');
   const { priceForHour } = await import('../server/pricing.js');
   for (const slot of slots.data.slots) assert.equal(slot.priceCents, priceForHour(date, slot.hour));
   const free = slots.data.slots.find((s) => s.available);
@@ -195,6 +226,9 @@ test('stadium: slots, booking, conflict detection and cancellation', async () =>
   });
   assert.equal(booked.status, 201, JSON.stringify(booked.data));
   assert.equal(booked.data.booking.status, 'pending');
+  assert.equal(booked.data.booking.subtotalCents, free.priceCents);
+  assert.equal(booked.data.booking.discountPercent, 0);
+  assert.equal(booked.data.booking.discountCents, 0);
   assert.equal(booked.data.booking.totalCents, free.priceCents);
 
   const conflict = await api('/api/bookings', {
@@ -426,10 +460,40 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   const stats = await api('/api/admin/stats', { session: 'staff' });
   assert.equal(stats.status, 200);
   assert.ok(stats.data.stats.users >= 5);
+  assert.equal((await api('/api/admin/activity', { session: 'fan' })).status, 403);
+  assert.equal((await api('/api/admin/telegram', { session: 'fan' })).status, 403);
+  assert.equal((await api('/api/admin/telegram/test', { method: 'POST', body: {}, session: 'fan' })).status, 403);
+  for (const session of ['staff', 'admin', 'owner']) {
+    assert.equal((await api('/api/admin/activity', { session })).status, 200);
+    assert.deepEqual((await api('/api/admin/telegram', { session })).data, { configured: false });
+  }
+  assert.equal((await api('/api/admin/telegram/test', { method: 'POST', body: {}, session: 'staff' })).status, 503);
 
   const list = await api('/api/admin/users', { session: 'owner' });
   assert.equal(list.status, 200);
   const target = list.data.users.find((u) => u.username === 'fan');
+  assert.equal(target.membership, null);
+  const staffTierDenied = await api(`/api/admin/users/${target.id}`, {
+    method: 'PATCH', body: { membershipTier: 'diamond' }, session: 'staff'
+  });
+  assert.equal(staffTierDenied.status, 403);
+  const adminUser = list.data.users.find((user) => user.username === 'admin');
+  const adminSelfTierDenied = await api(`/api/admin/users/${adminUser.id}`, {
+    method: 'PATCH', body: { membershipTier: 'silver' }, session: 'admin'
+  });
+  assert.equal(adminSelfTierDenied.status, 400);
+  const ownerSelfTierDenied = await api(`/api/admin/users/${list.data.users.find((user) => user.username === 'owner').id}`, {
+    method: 'PATCH', body: { membershipTier: 'diamond' }, session: 'owner'
+  });
+  assert.equal(ownerSelfTierDenied.status, 400);
+  const tierUpdated = await api(`/api/admin/users/${target.id}`, {
+    method: 'PATCH', body: { membershipTier: 'gold' }, session: 'admin'
+  });
+  assert.equal(tierUpdated.status, 200);
+  assert.equal(tierUpdated.data.user.membership.id, 'gold');
+  await api(`/api/admin/users/${target.id}`, {
+    method: 'PATCH', body: { membershipTier: 'none' }, session: 'owner'
+  });
   const promoted = await api(`/api/admin/users/${target.id}`, {
     method: 'PATCH', body: { role: 'staff' }, session: 'owner'
   });
@@ -437,10 +501,40 @@ test('roles: staff cannot list users, admin can, owner can change roles', async 
   assert.equal(promoted.data.user.role, 'staff');
   await api(`/api/admin/users/${target.id}`, { method: 'PATCH', body: { role: 'user' }, session: 'owner' });
 
-  const notOwner = await api(`/api/admin/users/${target.id}`, {
+  const fullPrivilegeAdmin = await api(`/api/admin/users/${target.id}`, {
     method: 'PATCH', body: { role: 'admin' }, session: 'admin'
   });
-  assert.equal(notOwner.status, 403);
+  assert.equal(fullPrivilegeAdmin.status, 200);
+  await api(`/api/admin/users/${target.id}`, { method: 'PATCH', body: { role: 'user' }, session: 'admin' });
+
+  const { hashPassword } = await import('../server/security.js');
+  await query(`INSERT INTO users
+    (username,email,password_hash,role,display_name,status,created_at)
+    VALUES ('testdev',NULL,?,?,?,?,?)`, hashPassword('TestDev123!'), 'dev', 'Test Dev', 'active', new Date().toISOString());
+  await login('testdev', 'testdev', 'TestDev123!');
+
+  const devStaff = await api('/api/admin/users', {
+    method: 'POST', body: { username: 'devstaff', password: 'TestStaff123!', role: 'staff' }, session: 'testdev'
+  });
+  assert.equal(devStaff.status, 200, JSON.stringify(devStaff.data));
+  assert.equal(devStaff.data.user.email, null);
+
+  const ownerStaff = await api('/api/admin/users', {
+    method: 'POST', body: { username: 'ownerdev', password: 'TestDev123!', role: 'dev' }, session: 'owner'
+  });
+  assert.equal(ownerStaff.status, 200, JSON.stringify(ownerStaff.data));
+  assert.equal(ownerStaff.data.user.role, 'dev');
+
+  const adminStaff = await api('/api/admin/users', {
+    method: 'POST', body: { username: 'adminowner', password: 'TestOwner123!', role: 'owner' }, session: 'admin'
+  });
+  assert.equal(adminStaff.status, 200, JSON.stringify(adminStaff.data));
+  assert.equal(adminStaff.data.user.role, 'owner');
+
+  const staffCreate = await api('/api/admin/users', {
+    method: 'POST', body: { username: 'deniedstaff', password: 'TestStaff123!', role: 'staff' }, session: 'staff'
+  });
+  assert.equal(staffCreate.status, 403);
 });
 
 test('AI helper answers locally without an API key, in English and Khmer', async () => {
@@ -453,4 +547,73 @@ test('AI helper answers locally without an API key, in English and Khmer', async
   const kh = await api('/api/ai/chat', { method: 'POST', body: { message: 'How do I book a pitch?', lang: 'km' } });
   assert.equal(kh.status, 200);
   assert.match(kh.data.reply, /[\u1780-\u17ff]/);
+});
+
+test('new orders, bookings and status changes send Telegram alerts', async () => {
+  const originalFetch = globalThis.fetch;
+  const previousToken = process.env.TELEGRAM_BOT_TOKEN;
+  const previousChatId = process.env.TELEGRAM_CHAT_ID;
+  const messages = [];
+  process.env.TELEGRAM_BOT_TOKEN = 'test-bot-token';
+  process.env.TELEGRAM_CHAT_ID = '-1001234567890';
+  globalThis.fetch = async (input, options) => {
+    if (String(input).startsWith(base)) return originalFetch(input, options);
+    assert.equal(String(input), 'https://api.telegram.org/bottest-bot-token/sendMessage');
+    messages.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200, headers: { 'content-type': 'application/json' }
+    });
+  };
+
+  try {
+    const product = await api('/api/products', {
+      method: 'POST',
+      body: { name: `Alert item ${Date.now()}`, priceCents: 2350, stock: 2 },
+      session: 'staff'
+    });
+    assert.equal(product.status, 201);
+    await api('/api/cart', { method: 'POST', body: { productId: product.data.product.id, qty: 1 }, session: 'fan' });
+    const order = await api('/api/orders', {
+      method: 'POST',
+      body: { contactName: 'Test Member', address: 'Test address' },
+      session: 'fan'
+    });
+    assert.equal(order.status, 201);
+    await api(`/api/orders/${order.data.order.id}`, {
+      method: 'PATCH', body: { status: 'paid' }, session: 'staff'
+    });
+
+    const pitches = await api('/api/pitches');
+    const pitch = pitches.data.pitches[0];
+    const date = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10);
+    const slots = await api(`/api/pitches/${pitch.id}/slots?date=${date}`);
+    const free = slots.data.slots.find((slot) => slot.available);
+    const booking = await api('/api/bookings', {
+      method: 'POST',
+      body: { pitchId: pitch.id, date, startHour: free.hour, hours: 1 },
+      session: 'fan'
+    });
+    assert.equal(booking.status, 201);
+    await api(`/api/bookings/${booking.data.booking.id}`, {
+      method: 'PATCH', body: { status: 'confirmed' }, session: 'staff'
+    });
+
+    assert.equal(messages.length, 4);
+    assert.match(messages[0].text, /New order #/);
+    assert.match(messages[1].text, /Order #.*changed to paid/);
+    assert.match(messages[2].text, /New booking #/);
+    assert.match(messages[2].text, /8:00 AM|9:00 AM|10:00 AM|11:00 AM|12:00 PM|[1-8]:00 PM/);
+    assert.match(messages[3].text, /Booking #.*changed to confirmed/);
+    assert.equal(messages.some((message) => message.text.includes('Test address')), false);
+
+    const activity = await api('/api/admin/activity', { session: 'staff' });
+    assert.ok(activity.data.activity.some((item) => item.kind === 'Order'));
+    assert.ok(activity.data.activity.some((item) => item.kind === 'Booking'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = previousToken;
+    if (previousChatId === undefined) delete process.env.TELEGRAM_CHAT_ID;
+    else process.env.TELEGRAM_CHAT_ID = previousChatId;
+  }
 });

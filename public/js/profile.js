@@ -22,10 +22,40 @@ function socialUrl(platform, handle) {
   return null;
 }
 
+async function compressProfilePhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Choose a JPEG, PNG or WebP image.');
+  }
+  if (file.size > 8 * 1024 * 1024) throw new Error('Choose an image smaller than 8 MB.');
+
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 640 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close?.();
+
+  let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+  if (!blob) throw new Error('This image could not be processed.');
+  if (blob.size > 450_000) blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.62));
+  if (!blob || blob.size > 500_000) throw new Error('Choose a simpler or smaller photo.');
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('This image could not be read.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function profileView() {
   if (!state.me) return signInPrompt('Sign in to manage your profile.');
   const me = state.me;
-  const myTeams = await api('/api/teams').then((d) => d.myTeams || []).catch(() => []);
+  const [myTeams, membershipTiers] = await Promise.all([
+    api('/api/teams').then((d) => d.myTeams || []).catch(() => []),
+    api('/api/config').then((d) => d.membershipTiers || []).catch(() => [])
+  ]);
 
   const logout = async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* already signed out */ }
@@ -36,9 +66,51 @@ export async function profileView() {
     navigate('/');
   };
 
+  let uploadedAvatar = null;
+  let removeAvatar = false;
+  const avatarPreview = h('div', { class: 'avatar-upload-preview' }, avatar(me.avatar, me.displayName, 'lg'));
+  const avatarInput = h('input', {
+    type: 'file', name: 'avatarFile', accept: 'image/jpeg,image/png,image/webp',
+    onchange: async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        uploadedAvatar = await compressProfilePhoto(file);
+        removeAvatar = false;
+        avatarUrlInput.value = '';
+        avatarPreview.replaceChildren(avatar(uploadedAvatar, me.displayName, 'lg'));
+      } catch (err) {
+        event.target.value = '';
+        toast(err.message, 'error');
+      }
+    }
+  });
+  const avatarUrlInput = h('input', {
+    name: 'avatar', maxlength: 500,
+    value: me.avatar?.startsWith('data:image/') ? '' : me.avatar,
+    placeholder: 'Emoji or image URL',
+    oninput: (event) => {
+      uploadedAvatar = null;
+      removeAvatar = false;
+      avatarPreview.replaceChildren(avatar(event.target.value || me.avatar, me.displayName, 'lg'));
+    }
+  });
   const profileForm = h('form', { class: 'form' },
     field('Display name', h('input', { name: 'displayName', required: true, maxlength: 50, value: me.displayName })),
-    field('Avatar (emoji or image URL)', h('input', { name: 'avatar', maxlength: 500, value: me.avatar, placeholder: '⚽ or https://…' })),
+    h('div', { class: 'avatar-upload-row' },
+      avatarPreview,
+      h('div', { class: 'avatar-upload-controls' },
+        field('Upload profile photo', avatarInput, 'JPEG, PNG or WebP. Images are resized before upload.'),
+        field('Or use an emoji or image URL', avatarUrlInput),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => {
+          uploadedAvatar = null;
+          removeAvatar = true;
+          avatarInput.value = '';
+          avatarUrlInput.value = '';
+          avatarPreview.replaceChildren(avatar('', me.displayName, 'lg'));
+        } }, 'Remove photo')
+      )
+    ),
     field('Favourite club', h('input', { name: 'favoriteClub', maxlength: 80, value: me.favoriteClub, placeholder: 'Sunny FC' })),
     field('Bio', h('textarea', { name: 'bio', rows: 3, maxlength: 300, placeholder: 'Tell the club about yourself…' }, me.bio)),
     h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save profile')
@@ -49,7 +121,11 @@ export async function profileView() {
     try {
       const data = await api('/api/me', {
         method: 'PATCH',
-        body: { displayName: fd.get('displayName'), avatar: fd.get('avatar'), favoriteClub: fd.get('favoriteClub'), bio: fd.get('bio') }
+        body: {
+          displayName: fd.get('displayName'),
+          avatar: uploadedAvatar || (removeAvatar ? '' : (fd.get('avatar') || me.avatar)),
+          favoriteClub: fd.get('favoriteClub'), bio: fd.get('bio')
+        }
       });
       state.me = data.user;
       refreshChrome();
@@ -105,6 +181,21 @@ export async function profileView() {
     ['TikTok', '♪', socialUrl('tiktok', me.social.tiktok)],
     ['Telegram', '✈', socialUrl('telegram', me.social.telegram)]
   ];
+  const currentTierId = me.membership?.id || null;
+  const membershipTone = { bronze: 'bronze', silver: 'silver', gold: 'gold', diamond: 'diamond' };
+  const tierCards = membershipTiers.map((tier) => {
+    const current = tier.id === currentTierId;
+    return h('article', { class: `membership-tier tier-${tier.id}${current ? ' is-current' : ''}` },
+      h('div', { class: 'row between' },
+        h('span', { class: 'membership-icon', 'aria-hidden': 'true' }, tier.icon),
+        current ? badge('Current tier', membershipTone[tier.id]) : null
+      ),
+      h('h3', {}, tier.name),
+      h('p', { class: 'muted small' }, tier.memberType),
+      h('strong', { class: 'membership-discount' }, `${tier.discountPercent}%`),
+      h('span', { class: 'muted small' }, 'off shop orders and pitch bookings')
+    );
+  });
 
   return frag(
     pageHeader('My profile', 'Your account, social links and security.'),
@@ -120,6 +211,20 @@ export async function profileView() {
         isStaff() ? h('a', { class: 'btn btn-ghost', href: '#/admin' }, '🛠️ Admin panel') : null,
         h('button', { class: 'btn btn-danger', type: 'button', onclick: logout }, 'Sign out')
       )
+    ),
+    h('section', { class: 'membership-section' },
+      h('div', { class: 'section-head' },
+        h('div', {},
+          h('h2', {}, 'Membership'),
+          h('p', { class: 'muted' }, me.membership
+            ? t('Your {tier} membership saves {percent}% on club purchases.', {
+                tier: t(me.membership.name), percent: me.membership.discountPercent
+              })
+            : t('No membership tier is assigned. Standard accounts receive no discount. Ask an Admin or Owner to assign one.'))
+        ),
+        h('a', { class: 'btn btn-ghost', href: 'https://t.me/sunnysport_bot', target: '_blank', rel: 'noopener noreferrer' }, 'Sunny Sport on Telegram')
+      ),
+      h('div', { class: 'membership-tier-grid' }, ...tierCards)
     ),
     h('div', { class: 'profile-grid' },
       h('section', { class: 'card' }, h('h2', {}, 'Edit profile'), profileForm),

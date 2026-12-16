@@ -8,6 +8,10 @@ export const COURT_RATES = {
 
 export const EVENING_START = 17;
 
+export function formatHour(hour) {
+  return `${hour % 12 || 12}:00 ${hour < 12 || hour === 24 ? 'AM' : 'PM'}`;
+}
+
 export const isWeekend = (date) => {
   const day = new Date(`${date}T00:00:00`).getDay();
   return day === 0 || day === 6;

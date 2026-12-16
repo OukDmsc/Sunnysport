@@ -40,8 +40,8 @@ export async function refreshCart() {
   return state.cart;
 }
 
-export const isStaff = (user = state.me) => !!user && ['staff', 'admin', 'owner'].includes(user.role);
-export const isAdmin = (user = state.me) => !!user && ['admin', 'owner'].includes(user.role);
+export const isStaff = (user = state.me) => !!user && ['staff', 'admin', 'owner', 'dev'].includes(user.role);
+export const isAdmin = (user = state.me) => !!user && ['admin', 'owner', 'dev'].includes(user.role);
 
 /* ------------------------------- DOM ------------------------------- */
 
@@ -93,7 +93,7 @@ export function money(cents) {
 
 export const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
 export const fmtDateTime = (iso) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
-export const hourLabel = (hour) => `${String(hour).padStart(2, '0')}:00`;
+export const hourLabel = (hour) => `${hour % 12 || 12}:00 ${hour < 12 || hour === 24 ? 'AM' : 'PM'}`;
 
 export function isoDate(date = new Date()) {
   const d = new Date(date);
@@ -277,7 +277,7 @@ export const statusBadge = (status) => badge(t(status), STATUS_TONES[status] || 
 
 export const roleBadge = (role) => badge(
   role,
-  { owner: 'amber', admin: 'purple', staff: 'blue', user: 'grey' }[role] || ''
+  { dev: 'amber', owner: 'amber', admin: 'purple', staff: 'blue', user: 'grey' }[role] || ''
 );
 
 export function pageHeader(title, subtitle, ...actions) {

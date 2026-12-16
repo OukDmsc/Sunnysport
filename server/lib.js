@@ -1,5 +1,6 @@
 import { get, run } from './db.js';
-import { bookingTotal, CLUB_HOURS } from './pricing.js';
+import { bookingTotal, CLUB_HOURS, formatHour } from './pricing.js';
+import { membershipTier as membershipTierInfo } from './membership.js';
 import { randomToken, sha256 } from './security.js';
 
 export class ApiError extends Error {
@@ -11,7 +12,7 @@ export class ApiError extends Error {
 
 export const SESSION_COOKIE = 'sunny_session';
 export const SESSION_DAYS = 30;
-export const ROLE_RANK = { user: 0, staff: 1, admin: 2, owner: 3 };
+export const ROLE_RANK = { user: 0, staff: 1, admin: 2, owner: 3, dev: 4 };
 
 export const route = (method, path, handler, auth = null) => ({
   method,
@@ -150,6 +151,7 @@ export const selfUser = (u) => u && {
   email: u.email,
   role: u.role,
   status: u.status,
+  membership: membershipTierInfo(u.membership_tier),
   displayName: u.display_name,
   avatar: u.avatar,
   bio: u.bio,
@@ -169,6 +171,7 @@ export const publicUser = (u) => u && {
   favoriteClub: u.favorite_club,
   social: { facebook: u.facebook, tiktok: u.tiktok, telegram: u.telegram },
   role: u.role,
+  membership: membershipTierInfo(u.membership_tier),
   createdAt: u.created_at
 };
 
@@ -178,7 +181,7 @@ export async function getPitchBookingTotal(pitchId, date, startHour, hours) {
   const open = Math.max(pitch.open_hour, CLUB_HOURS.open);
   const close = Math.min(pitch.close_hour, CLUB_HOURS.close);
   if (startHour < open || startHour + hours > close) {
-    throw new ApiError(400, `Bookings are open from ${String(open).padStart(2, '0')}:00 to ${String(close).padStart(2, '0')}:00.`);
+    throw new ApiError(400, `Bookings are open from ${formatHour(open)} to ${formatHour(close)}.`);
   }
   const total = bookingTotal(date, startHour, hours);
   if (total === null) throw new ApiError(400, 'Those hours are outside the court schedule.');

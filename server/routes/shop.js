@@ -2,6 +2,8 @@ import { all, get, run, tx } from '../db.js';
 import {
   ApiError, idParam, integer, oneOf, optionalText, requireRole, route, text
 } from '../lib.js';
+import { membershipDiscount, membershipTier } from '../membership.js';
+import { sendTelegramAlert } from '../telegram.js';
 
 const productOut = (p) => ({
   id: p.id, name: p.name, description: p.description, priceCents: p.price_cents,
@@ -21,6 +23,9 @@ async function orderItems(orderId) {
 async function orderOut(o) {
   return {
     id: o.id, userId: o.user_id, userName: o.user_name || null, status: o.status,
+    subtotalCents: o.subtotal_cents || o.total_cents,
+    discountCents: o.discount_cents || 0,
+    discountPercent: o.discount_percent || 0,
     totalCents: o.total_cents, contactName: o.contact_name, contactPhone: o.contact_phone,
     address: o.address, note: o.note, createdAt: o.created_at, items: await orderItems(o.id)
   };
@@ -42,7 +47,7 @@ function productValues(body, existing = null) {
 async function listProducts(ctx) {
   const q = String(ctx.query.get('q') || '').trim();
   const category = String(ctx.query.get('category') || '').trim();
-  const staff = ctx.user && ['staff', 'admin', 'owner'].includes(ctx.user.role);
+  const staff = ctx.user && ['staff', 'admin', 'owner', 'dev'].includes(ctx.user.role);
   const includeInactive = staff && ctx.query.get('all') === '1';
   const where = [];
   const args = [];
@@ -87,7 +92,7 @@ async function deleteProduct(ctx) {
   return { ok: true };
 }
 
-async function cartData(userId) {
+async function cartData(userId, tierValue) {
   const rows = await all(`SELECT c.product_id, c.qty, p.name, p.price_cents, p.image, p.stock
     FROM cart_items c JOIN products p ON p.id = c.product_id
     WHERE c.user_id = ? AND p.active = 1 ORDER BY p.name`, userId);
@@ -95,15 +100,22 @@ async function cartData(userId) {
     productId: i.product_id, name: i.name, priceCents: i.price_cents, image: i.image,
     qty: i.qty, stock: i.stock, lineTotalCents: i.price_cents * i.qty
   }));
+  const subtotalCents = items.reduce((n, i) => n + i.lineTotalCents, 0);
+  const tier = membershipTier(tierValue);
+  const discountCents = membershipDiscount(subtotalCents, tierValue);
   return {
     items,
     count: items.reduce((n, i) => n + i.qty, 0),
-    totalCents: items.reduce((n, i) => n + i.lineTotalCents, 0)
+    membership: tier,
+    subtotalCents,
+    discountCents,
+    discountPercent: tier?.discountPercent || 0,
+    totalCents: subtotalCents - discountCents
   };
 }
 
 async function getCart(ctx) {
-  return cartData(ctx.user.id);
+  return cartData(ctx.user.id, ctx.user.membership_tier);
 }
 
 async function addToCart(ctx) {
@@ -116,7 +128,7 @@ async function addToCart(ctx) {
   const next = Math.min(p.stock, (existing?.qty || 0) + qty);
   await run(`INSERT INTO cart_items (user_id,product_id,qty) VALUES (?,?,?)
     ON CONFLICT(user_id,product_id) DO UPDATE SET qty = excluded.qty`, ctx.user.id, productId, next);
-  return cartData(ctx.user.id);
+  return cartData(ctx.user.id, ctx.user.membership_tier);
 }
 
 async function updateCartItem(ctx) {
@@ -131,13 +143,13 @@ async function updateCartItem(ctx) {
     await run('UPDATE cart_items SET qty = ? WHERE user_id = ? AND product_id = ?',
       Math.min(qty, p?.stock ?? 0), ctx.user.id, productId);
   }
-  return cartData(ctx.user.id);
+  return cartData(ctx.user.id, ctx.user.membership_tier);
 }
 
 async function removeCartItem(ctx) {
   const productId = integer(ctx.params.productId, 'Product', { min: 1 });
   await run('DELETE FROM cart_items WHERE user_id = ? AND product_id = ?', ctx.user.id, productId);
-  return cartData(ctx.user.id);
+  return cartData(ctx.user.id, ctx.user.membership_tier);
 }
 
 async function checkout(ctx) {
@@ -149,11 +161,15 @@ async function checkout(ctx) {
     JOIN products p ON p.id = c.product_id WHERE c.user_id = ? AND p.active = 1`, ctx.user.id);
   if (items.length === 0) throw new ApiError(400, 'Your cart is empty.');
   for (const i of items) if (i.stock < i.qty) throw new ApiError(400, `Not enough stock for ${i.name}.`);
-  const total = items.reduce((n, i) => n + i.price_cents * i.qty, 0);
+  const subtotal = items.reduce((n, i) => n + i.price_cents * i.qty, 0);
+  const tier = membershipTier(ctx.user.membership_tier);
+  const discountPercent = tier?.discountPercent || 0;
+  const discount = membershipDiscount(subtotal, ctx.user.membership_tier);
+  const total = subtotal - discount;
 
   const orderId = await tx(async (t) => {
-    const order = await t.get(`INSERT INTO orders (user_id,status,total_cents,contact_name,contact_phone,address,note,created_at)
-      VALUES (?,?,?,?,?,?,?,?) RETURNING id`, ctx.user.id, 'pending', total, contactName, contactPhone, address, note, new Date().toISOString());
+    const order = await t.get(`INSERT INTO orders (user_id,status,total_cents,subtotal_cents,discount_cents,discount_percent,contact_name,contact_phone,address,note,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, ctx.user.id, 'pending', total, subtotal, discount, discountPercent, contactName, contactPhone, address, note, new Date().toISOString());
     for (const i of items) {
       await t.run('INSERT INTO order_items (order_id,product_id,name,unit_price_cents,qty) VALUES (?,?,?,?,?)',
         order.id, i.id, i.name, i.price_cents, i.qty);
@@ -165,11 +181,14 @@ async function checkout(ctx) {
 
   ctx.status = 201;
   const o = await get('SELECT o.*, u.display_name AS user_name FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?', orderId);
-  return { order: await orderOut(o) };
+  const order = await orderOut(o);
+  const itemsSummary = order.items.map((item) => `${item.qty}x ${item.name}`).join(', ');
+  await sendTelegramAlert(`New order #${order.id}\nCustomer: ${order.userName}\nItems: ${itemsSummary}\nMember discount: ${order.discountPercent}%\nTotal: ${(order.totalCents / 100).toFixed(2)} ${process.env.CURRENCY || 'USD'}`);
+  return { order };
 }
 
 async function listOrders(ctx) {
-  const staff = ['staff', 'admin', 'owner'].includes(ctx.user.role);
+  const staff = ['staff', 'admin', 'owner', 'dev'].includes(ctx.user.role);
   const allOrders = staff && ctx.query.get('all') === '1';
   const rows = allOrders
     ? await all('SELECT o.*, u.display_name AS user_name FROM orders o JOIN users u ON u.id = o.user_id ORDER BY o.id DESC LIMIT 200')
@@ -180,7 +199,7 @@ async function listOrders(ctx) {
 async function getOrder(ctx) {
   const o = await get('SELECT o.*, u.display_name AS user_name FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?', idParam(ctx.params.id));
   if (!o) throw new ApiError(404, 'Order not found.');
-  const staff = ['staff', 'admin', 'owner'].includes(ctx.user.role);
+  const staff = ['staff', 'admin', 'owner', 'dev'].includes(ctx.user.role);
   if (o.user_id !== ctx.user.id && !staff) throw new ApiError(403, 'You cannot view this order.');
   return { order: await orderOut(o) };
 }
@@ -201,6 +220,7 @@ async function updateOrderStatus(ctx) {
     await run('UPDATE orders SET status = ? WHERE id = ?', status, o.id);
   }
   const updated = await get('SELECT o.*, u.display_name AS user_name FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?', o.id);
+  if (o.status !== status) await sendTelegramAlert(`Order #${o.id} for ${updated.user_name} changed to ${status}.`);
   return { order: await orderOut(updated) };
 }
 
