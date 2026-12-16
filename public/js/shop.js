@@ -1,6 +1,6 @@
 import {
   state, api, h, frag, money, badge, statusBadge, pageHeader, emptyState, signInPrompt,
-  toast, navigate, productCard, refreshChrome, reloadView, fmtDateTime, isStaff
+  toast, navigate, productCard, imageOrFallback, refreshChrome, reloadView, fmtDateTime, isStaff
 } from './core.js';
 import { t } from './i18n.js';
 
@@ -72,7 +72,7 @@ export async function productView(ctx) {
   return h('div', { class: 'product-detail' },
     crumbs(['Shop', '#/shop'], [product.category, `#/shop?category=${encodeURIComponent(product.category)}`], [product.name]),
     h('div', { class: 'product-detail-grid' },
-      h('div', { class: 'product-hero' }, product.image || '🛍️'),
+      h('div', { class: 'product-hero' }, imageOrFallback(product.image, '🛍️', 'product-detail-photo')),
       h('div', { class: 'product-info' },
         h('div', { class: 'row wrap' }, badge(product.category), product.stock > 0 ? badge(t('{count} in stock', { count: product.stock }), 'green') : badge('Out of stock', 'red')),
         h('h1', {}, product.name),
@@ -121,7 +121,7 @@ export async function cartView() {
   };
 
   const items = cart.items.map((item) => h('div', { class: 'cart-item' },
-    h('div', { class: 'cart-media' }, item.image || '🛍️'),
+    h('div', { class: 'cart-media' }, imageOrFallback(item.image, '🛍️', 'cart-product-photo')),
     h('div', { class: 'cart-info' },
       h('a', { class: 'cart-name', href: `#/product/${item.productId}` }, item.name),
       h('span', { class: 'muted small' }, t('{price} each', { price: money(item.priceCents) }))

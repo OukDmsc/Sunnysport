@@ -1,7 +1,8 @@
 import {
   state, api, h, frag, avatar, badge, statusBadge, roleBadge, pageHeader, emptyState,
   signInPrompt, toast, formModal, confirmDialog, money, fmtDate, fmtDateTime,
-  hourLabel, isStaff, isAdmin, canManageAccounts, canViewAccounts, reloadView, broadcastSessionRefresh, setCurrentUser
+  hourLabel, imageOrFallback, isStaff, isAdmin, canManageAccounts, canViewAccounts,
+  reloadView, broadcastSessionRefresh, setCurrentUser
 } from './core.js';
 import { t } from './i18n.js';
 import { identityFor, roleIcon, workspaceTabsFor } from './role-design.js';
@@ -19,6 +20,119 @@ function table(head, rows) {
       h('tbody', {}, ...rows.map((cells) => h('tr', {}, ...cells.map((cell) => h('td', {}, cell)))))
     )
   );
+}
+
+async function decodeCatalogPhoto(file) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file); } catch { /* use image element fallback */ }
+  }
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This image could not be opened.')); };
+    image.src = url;
+  });
+}
+
+function removeEdgeBackground(context, width, height) {
+  const image = context.getImageData(0, 0, width, height);
+  const { data } = image;
+  const samples = [[], [], []];
+  const step = Math.max(1, Math.floor((width + height) / 400));
+  const sample = (x, y) => {
+    const offset = (y * width + x) * 4;
+    if (data[offset + 3] < 220) return;
+    for (let channel = 0; channel < 3; channel++) samples[channel].push(data[offset + channel]);
+  };
+  for (let x = 0; x < width; x += step) { sample(x, 0); sample(x, height - 1); }
+  for (let y = 0; y < height; y += step) { sample(0, y); sample(width - 1, y); }
+  const median = (values) => {
+    values.sort((a, b) => a - b);
+    return values[Math.floor(values.length / 2)] || 0;
+  };
+  const background = samples.map(median);
+  const pixelCount = width * height;
+  const visited = new Uint8Array(pixelCount);
+  const queue = new Uint32Array(pixelCount);
+  let head = 0;
+  let tail = 0;
+  let removed = 0;
+  const enqueue = (index) => {
+    if (index >= 0 && index < pixelCount && !visited[index]) {
+      visited[index] = 1;
+      queue[tail++] = index;
+    }
+  };
+  const colorMatches = (index) => {
+    const offset = index * 4;
+    const red = data[offset] - background[0];
+    const green = data[offset + 1] - background[1];
+    const blue = data[offset + 2] - background[2];
+    return red * red + green * green + blue * blue <= 52 * 52 * 3;
+  };
+
+  for (let x = 0; x < width; x++) { enqueue(x); enqueue((height - 1) * width + x); }
+  for (let y = 0; y < height; y++) { enqueue(y * width); enqueue(y * width + width - 1); }
+
+  while (head < tail) {
+    const index = queue[head++];
+    if (!colorMatches(index)) continue;
+    data[index * 4 + 3] = 0;
+    removed++;
+    const x = index % width;
+    if (x > 0) enqueue(index - 1);
+    if (x + 1 < width) enqueue(index + 1);
+    if (index >= width) enqueue(index - width);
+    if (index + width < pixelCount) enqueue(index + width);
+  }
+
+  context.putImageData(image, 0, 0);
+  return removed;
+}
+
+function canvasBlob(canvas, type, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+function blobDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('The processed image could not be read.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function processCatalogPhoto(file) {
+  if (!['image/jpeg', 'image/png'].includes(file.type)) throw new Error('Choose a JPG or PNG image.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('Choose an image smaller than 12 MB.');
+  const image = await decodeCatalogPhoto(file);
+  const sourceWidth = image.naturalWidth || image.width;
+  const sourceHeight = image.naturalHeight || image.height;
+  if (!sourceWidth || !sourceHeight) throw new Error('This image could not be opened.');
+
+  try {
+    for (const maxEdge of [720, 600, 480, 360]) {
+      const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight));
+      const width = Math.max(1, Math.round(sourceWidth * scale));
+      const height = Math.max(1, Math.round(sourceHeight * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('Photo processing is not supported by this browser.');
+      context.drawImage(image, 0, 0, width, height);
+      const removedPixels = removeEdgeBackground(context, width, height);
+      let blob = await canvasBlob(canvas, 'image/webp', 0.88);
+      if (!blob) throw new Error('This image could not be processed.');
+      if (blob.type !== 'image/webp') blob = await canvasBlob(canvas, 'image/png');
+      if (blob && blob.size <= 560 * 1024) return { src: await blobDataUrl(blob), removedPixels };
+    }
+  } finally {
+    image.close?.();
+  }
+  throw new Error('The processed image is too large. Choose a simpler photo.');
 }
 
 const select = (value, options, onchange, label) => h('select', {
@@ -167,30 +281,69 @@ async function alertsTab() {
 async function productsTab() {
   const { products } = await api('/api/products?all=1');
 
-  const openForm = (product = null) => formModal({
-    title: product ? `Edit ${product.name}` : 'New product',
-    submitLabel: product ? 'Save product' : 'Create product',
-    fields: [
-      { name: 'name', label: 'Product name', required: true, value: product?.name },
-      { name: 'description', label: 'Description', type: 'textarea', value: product?.description },
-      { name: 'price', label: 'Price (club currency)', type: 'number', min: 0, step: '0.01', required: true, value: product ? (product.priceCents / 100).toFixed(2) : '' },
-      { name: 'category', label: 'Category', value: product?.category || 'Gear' },
-      { name: 'image', label: 'Image (emoji or URL)', value: product?.image },
-      { name: 'stock', label: 'Stock', type: 'number', min: 0, value: product?.stock ?? 0 },
-      { name: 'active', label: 'Visible in shop', type: 'checkbox', value: product ? product.active : true }
-    ],
-    onSubmit: async (values) => {
-      const body = {
-        name: values.name, description: values.description, category: values.category,
-        image: values.image, stock: Number(values.stock), active: values.active,
-        priceCents: Math.round(Number(values.price) * 100)
-      };
-      if (product) await api(`/api/products/${product.id}`, { method: 'PATCH', body });
-      else await api('/api/products', { method: 'POST', body });
-      toast(product ? 'Product updated' : 'Product created', 'success');
-      reloadView();
-    }
-  });
+  const openForm = (product = null) => {
+    let uploadedImage = '';
+    let imageTextChanged = false;
+    const originalImage = product?.image || '';
+    const imageInput = {
+      name: 'image', label: 'Emoji or image URL (optional)',
+      value: originalImage.startsWith('data:image/') ? '' : originalImage,
+      oninput: (event) => {
+        imageTextChanged = true;
+        uploadedImage = '';
+        photoPreview.replaceChildren(imageOrFallback(event.target.value, '🛍️', 'catalog-photo-preview'));
+        photoStatus.textContent = 'Manual image value selected.';
+      }
+    };
+    const photoStatus = h('p', { class: 'muted small' }, 'A plain, evenly colored background gives the best removal result.');
+    const photoPreview = h('div', { class: 'catalog-image-preview' },
+      imageOrFallback(originalImage, '🛍️', 'catalog-photo-preview')
+    );
+    return formModal({
+      title: product ? `Edit ${product.name}` : 'New product',
+      submitLabel: product ? 'Save product' : 'Create product',
+      wide: true,
+      fields: [
+        { name: 'name', label: 'Product name', required: true, value: product?.name },
+        { name: 'description', label: 'Description', type: 'textarea', value: product?.description },
+        { name: 'price', label: 'Price (club currency)', type: 'number', min: 0, step: '0.01', required: true, value: product ? (product.priceCents / 100).toFixed(2) : '' },
+        { name: 'category', label: 'Category', value: product?.category || 'Gear' },
+        imageInput,
+        { name: 'productPhoto', label: 'Upload product photo (JPG or PNG)', type: 'file', accept: 'image/jpeg,image/png', capture: 'environment', onchange: async (event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          photoStatus.textContent = 'Removing plain background and preparing image…';
+          try {
+            const result = await processCatalogPhoto(file);
+            uploadedImage = result.src;
+            imageTextChanged = false;
+            photoPreview.replaceChildren(imageOrFallback(uploadedImage, '🛍️', 'catalog-photo-preview'));
+            photoStatus.textContent = result.removedPixels
+              ? 'Transparent background ready. Save product to use this photo.'
+              : 'No plain background was found; image is resized and ready without removal.';
+          } catch (error) {
+            event.target.value = '';
+            photoStatus.textContent = error.message;
+          }
+        } },
+        { type: 'custom', content: h('div', { class: 'catalog-photo-tools' }, photoStatus, photoPreview) },
+        { name: 'stock', label: 'Stock', type: 'number', min: 0, value: product?.stock ?? 0 },
+        { name: 'active', label: 'Visible in shop', type: 'checkbox', value: product ? product.active : true }
+      ],
+      onSubmit: async (values) => {
+        const body = {
+          name: values.name, description: values.description, category: values.category,
+          image: uploadedImage || (imageTextChanged ? values.image : originalImage),
+          stock: Number(values.stock), active: values.active,
+          priceCents: Math.round(Number(values.price) * 100)
+        };
+        if (product) await api(`/api/products/${product.id}`, { method: 'PATCH', body });
+        else await api('/api/products', { method: 'POST', body });
+        toast(product ? 'Product updated' : 'Product created', 'success');
+        reloadView();
+      }
+    });
+  };
 
   const toggle = async (product) => {
     try {
@@ -203,7 +356,7 @@ async function productsTab() {
   return frag(
     h('div', { class: 'row between wrap' }, h('h2', {}, 'Shop products'), h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openForm() }, '+ New product')),
     products.length ? table(['Product', 'Category', 'Price', 'Stock', 'Status', 'Actions'], products.map((product) => [
-      h('div', { class: 'row' }, h('span', { class: 'mini-media' }, product.image || '🛍️'), h('strong', {}, product.name)),
+      h('div', { class: 'row' }, h('span', { class: 'mini-media' }, imageOrFallback(product.image, '🛍️', 'mini-media-photo')), h('strong', {}, product.name)),
       product.category,
       money(product.priceCents),
       product.stock,

@@ -1,4 +1,4 @@
-const CACHE = 'sunny-club-v25';
+const CACHE = 'sunny-club-v26';
 const SHELL = [
   '/', '/index.html', '/css/styles.css', '/js/app.js', '/js/core.js', '/js/role-design.js', '/js/i18n.js', '/js/otp.js',
   '/js/theme.js', '/js/shop.js', '/js/stadium.js', '/js/community.js', '/js/profile.js',

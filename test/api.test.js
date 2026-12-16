@@ -211,6 +211,20 @@ test('shop: staff can add products, a fan can buy and staff can fulfil', async (
   assert.equal(created.status, 201, JSON.stringify(created.data));
   const productId = created.data.product.id;
 
+  const uploadedPhoto = await api('/api/products', {
+    method: 'POST',
+    body: { name: 'Uploaded photo item', priceCents: 1500, image: 'data:image/webp;base64,UklGRg==' },
+    session: 'staff'
+  });
+  assert.equal(uploadedPhoto.status, 201, JSON.stringify(uploadedPhoto.data));
+  assert.equal(uploadedPhoto.data.product.image, 'data:image/webp;base64,UklGRg==');
+  const unsafeImage = await api('/api/products', {
+    method: 'POST',
+    body: { name: 'Unsafe image item', priceCents: 1500, image: 'data:image/svg+xml;base64,PHN2Zz4=' },
+    session: 'staff'
+  });
+  assert.equal(unsafeImage.status, 400);
+
   const add = await api('/api/cart', { method: 'POST', body: { productId, qty: 2 }, session: 'fan' });
   assert.equal(add.status, 200);
   assert.equal(add.data.count, 2);

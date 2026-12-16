@@ -12,6 +12,22 @@ const productOut = (p) => ({
 
 const orderStatuses = ['pending', 'paid', 'shipped', 'completed', 'cancelled'];
 
+function productImage(value, current = '') {
+  if (value === undefined) return current;
+  const image = optionalText(value, 'Image', { max: 850_000 });
+  if (!image) return '';
+  if (image.startsWith('data:')) {
+    const match = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
+    if (!match) throw new ApiError(400, 'Upload a JPG, PNG or WebP product image.');
+    const padding = match[1].endsWith('==') ? 2 : match[1].endsWith('=') ? 1 : 0;
+    const imageBytes = Math.floor(match[1].length * 3 / 4) - padding;
+    if (imageBytes > 560 * 1024) throw new ApiError(413, 'Processed product images must be smaller than 560 KB.');
+    return image;
+  }
+  if (image.length > 500) throw new ApiError(400, 'Image URLs must be at most 500 characters.');
+  return image;
+}
+
 async function orderItems(orderId) {
   const rows = await all('SELECT product_id, name, unit_price_cents, qty FROM order_items WHERE order_id = ? ORDER BY id', orderId);
   return rows.map((i) => ({
@@ -38,7 +54,7 @@ function productValues(body, existing = null) {
     description: body.description !== undefined ? optionalText(body.description, 'Description', { max: 1000 }) : base.description,
     priceCents: body.priceCents !== undefined ? integer(body.priceCents, 'Price', { max: 100_000_000 }) : base.price_cents,
     category: body.category !== undefined ? text(body.category, 'Category', { max: 40 }) : base.category,
-    image: body.image !== undefined ? optionalText(body.image, 'Image', { max: 500 }) : base.image,
+    image: productImage(body.image, base.image),
     stock: body.stock !== undefined ? integer(body.stock, 'Stock', { max: 100_000 }) : base.stock,
     active: body.active !== undefined ? (body.active ? 1 : 0) : base.active
   };

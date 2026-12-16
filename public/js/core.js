@@ -260,6 +260,7 @@ export function confirmDialog(message, { title = 'Are you sure?', confirmLabel =
 }
 
 function fieldControl(f) {
+  if (f.type === 'custom') return f.content;
   const id = `field-${f.name}-${Math.random().toString(36).slice(2, 7)}`;
   if (f.type === 'checkbox') {
     return h('label', { class: 'check' },
@@ -278,11 +279,17 @@ function fieldControl(f) {
         return h('option', { value, selected: String(f.value ?? '') === String(value) }, label);
       })
     );
+  } else if (f.type === 'file') {
+    control = h('input', {
+      id, name: f.name, type: 'file', accept: f.accept || '', required: !!f.required,
+      multiple: !!f.multiple, capture: f.capture, onchange: f.onchange
+    });
   } else {
     control = h('input', {
       id, name: f.name, type: f.type || 'text', value: f.value ?? '',
       placeholder: f.placeholder || '', required: !!f.required,
-      min: f.min, max: f.max, step: f.step, autocomplete: f.autocomplete || 'off'
+      min: f.min, max: f.max, step: f.step, autocomplete: f.autocomplete || 'off',
+      oninput: f.oninput
     });
   }
   return h('label', { class: 'field', for: id },
@@ -310,6 +317,7 @@ export function formModal({ title, fields, submitLabel = 'Save', onSubmit, wide 
     const fd = new FormData(form);
     const values = {};
     for (const f of fields) {
+      if (f.type === 'custom') continue;
       let value = fd.get(f.name);
       if (f.type === 'number') value = value === '' ? null : Number(value);
       if (f.type === 'checkbox') value = fd.get(f.name) === 'on';
@@ -402,7 +410,7 @@ export function errorBlock(err) {
 
 export function productCard(product) {
   return h('a', { class: 'card product-card', href: `#/product/${product.id}` },
-    h('div', { class: 'product-media' }, product.image || '🛍️'),
+    h('div', { class: 'product-media' }, imageOrFallback(product.image, '🛍️', 'product-photo')),
     h('div', { class: 'product-body' },
       h('div', { class: 'row between' }, badge(product.category), h('strong', {}, money(product.priceCents))),
       h('h3', {}, product.name),
@@ -410,6 +418,18 @@ export function productCard(product) {
       product.stock > 0 ? h('span', { class: 'stock-note' }, t('{count} in stock', { count: product.stock })) : badge('Out of stock', 'red')
     )
   );
+}
+
+export function imageOrFallback(value, fallback, className = 'media-photo') {
+  const source = String(value || '');
+  const localImage = /^(?:\/)?(?:assets|icons)\/[\w./-]+\.(?:png|jpe?g|webp|gif|avif|svg)$/i.test(source)
+    && !source.split('/').includes('..');
+  if (/^https?:\/\//i.test(source) || source.startsWith('data:image/') || localImage) {
+    const image = h('img', { class: className, src: source, alt: '', loading: 'lazy' });
+    image.addEventListener('error', () => image.replaceWith(h('span', { class: 'media-fallback' }, fallback)));
+    return image;
+  }
+  return h('span', { class: 'media-fallback' }, source || fallback);
 }
 
 export function playerCard(player) {

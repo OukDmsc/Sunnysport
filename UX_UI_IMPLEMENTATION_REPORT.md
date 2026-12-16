@@ -11,6 +11,7 @@ Date: 2026-12-16
 - `public/js/admin.js`: identity dashboard header, permission-filtered tabs, safe Dev diagnostics, Dev role/membership selectors, and active mobile tab scrolling.
 - `public/js/profile.js`: identity badge and tier icon rendering; logout session propagation.
 - `public/js/profile.js` and `server/routes/auth.js`: profile photos are selected from a file and uploaded as validated image data; new image URLs are rejected while unchanged legacy avatar values remain intact.
+- `public/js/admin.js`, `public/js/core.js`, `public/js/shop.js`, and `server/routes/shop.js`: Shop products support JPG/PNG upload, local edge-connected solid-background removal, compressed transparent WebP/PNG data, server validation, and image rendering in catalog/detail/cart views.
 - `public/js/i18n.js`: Khmer identity labels.
 - `public/css/styles.css`: identity colors, badges, typography, workspace treatment, responsive layout, and active-tab state.
 - `public/sw.js`: precaches `role-design.js` and increments cache to `sunny-club-v25`.
@@ -53,6 +54,7 @@ The API continues reading the session user from PostgreSQL for each request. Cli
 - Desktop browser smoke: Developer workspace identity, tabs, safe diagnostics, and purple accent.
 - Developer directory browser smoke: Users tab visible with no email column or Create account button; role and membership selectors allow changes for other accounts.
 - Profile browser smoke: one file input remains and URL/emoji avatar entry is absent; API rejects arbitrary image URLs and accepts supported image data.
+- Product photo browser smoke: generated JPG/PNG test image produced a transparent WebP preview and background-removal success status without saving a database record.
 - Mobile browser smoke at 390px: no horizontal page overflow; six bottom destinations preserve Community and Profile; workspace tabs scroll horizontally and selected deep-linked tab auto-scrolls into view.
 - Browser identity simulation: all nine `/api/auth/me` identity responses produced the expected translated profile badge and distinct accent without database role changes.
 - Cross-tab identity update: simulated a `/api/auth/me` server response change and sibling BroadcastChannel event, verified Dev -> Owner -> Dev theme/navigation updates. Server/API tests separately verified persisted promotion/demotion behavior.
