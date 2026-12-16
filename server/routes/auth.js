@@ -72,17 +72,30 @@ async function me(ctx) {
 
 async function forgotPassword(ctx) {
   rateLimit(`forgot:${ctx.ip}`, 5, 60_000);
-  const mail = email(ctx.body.email);
+  const identifier = String(ctx.body.identifier || ctx.body.email || ctx.body.phone || '').trim();
+  if (!identifier) throw new ApiError(400, 'Provide an email address or phone number.');
+
+  if (identifier.startsWith('+')) {
+    const phone = normalizePhone(identifier);
+    const user = await get('SELECT * FROM users WHERE phone = ? AND phone_verified_at IS NOT NULL', phone);
+    if (!user || user.status !== 'active') {
+      return { recoveryMethod: 'phone', phone, message: 'If this phone is registered and verified, an SMS code has been sent.' };
+    }
+    const otp = await requestOtp({ phone, purpose: 'recovery', userId: user.id });
+    return { recoveryMethod: 'phone', phone, ...otp };
+  }
+
+  const mail = email(identifier);
   const user = await get('SELECT * FROM users WHERE email = ?', mail);
   const message = 'If that email is registered, a recovery link has been created.';
-  if (!user) return { message };
+  if (!user) return { recoveryMethod: 'email', message };
 
   const token = randomToken();
   const expires = new Date(Date.now() + 30 * 60_000).toISOString();
   await run('INSERT INTO password_resets (token_hash,user_id,expires_at) VALUES (?,?,?)', sha256(token), user.id, expires);
   console.log(`[recovery] ${user.email}: /#/reset?token=${token}`);
   const dev = process.env.NODE_ENV !== 'production';
-  return { message, ...(dev ? { resetToken: token } : {}) };
+  return { recoveryMethod: 'email', message, ...(dev ? { resetToken: token } : {}) };
 }
 
 async function resetPassword(ctx) {

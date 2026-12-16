@@ -362,21 +362,7 @@ function loginView() {
     }
   });
   return authShell('Welcome back', 'Sign in to your Sunny account.',
-    frag(
-      form,
-      h('div', { class: 'auth-divider' }, h('span', {}, 'or')),
-      otpWidget({
-        purpose: 'login',
-        title: 'Sign in with phone',
-        onVerified: async (data) => {
-          state.me = data.user;
-          await refreshCart();
-          showWelcome(data.user);
-          toast(t('Welcome back, {name}!', { name: data.user.displayName }), 'success');
-          navigate('/');
-        }
-      })
-    ),
+    form,
     frag('New here? ', h('a', { class: 'text-link', href: '#/register' }, 'Create an account'),
       ' · ', h('a', { class: 'text-link', href: '#/forgot' }, 'Forgot password?')));
 }
@@ -427,9 +413,9 @@ function registerView() {
 function forgotView() {
   const error = h('p', { class: 'form-error', role: 'alert' });
   const result = h('div', { class: 'notice', hidden: true });
-  const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Send recovery link');
+  const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Continue recovery');
   const form = h('form', { class: 'form' },
-    field('Email', input('email', { type: 'email', required: true, autocomplete: 'email', placeholder: 'you@example.com' })),
+    field('Email or phone', input('identifier', { required: true, autocomplete: 'email', placeholder: 'you@example.com or +8562012345678' })),
     error,
     submit,
     result
@@ -440,37 +426,50 @@ function forgotView() {
     submit.disabled = true;
     const fd = new FormData(form);
     try {
-      const data = await api('/api/auth/forgot-password', { method: 'POST', body: { email: fd.get('email') } });
-      result.hidden = false;
-      result.replaceChildren(
-        h('strong', {}, 'Check your recovery details.'),
-        h('p', {}, data.message),
-        data.resetToken
-          ? frag(
-              h('p', { class: 'small' }, 'Local demo mode: the link is shown here instead of being emailed.'),
-              h('a', { class: 'btn btn-ghost btn-sm', href: `#/reset?token=${encodeURIComponent(data.resetToken)}` }, 'Open recovery link')
-            )
-          : null
-      );
+      const identifier = String(fd.get('identifier') || '').trim();
+      const data = await api('/api/auth/forgot-password', {
+        method: 'POST',
+        body: { email: identifier.includes('@') ? identifier : undefined, phone: identifier.startsWith('+') ? identifier : undefined, identifier }
+      });
+      if (data.recoveryMethod === 'phone') {
+        form.hidden = true;
+        result.hidden = false;
+        result.replaceChildren(
+          h('strong', {}, 'Phone recovery'),
+          h('p', {}, data.message),
+          otpWidget({
+            purpose: 'recovery',
+            withPassword: true,
+            initialPhone: data.phone,
+            initialNotice: data.message,
+            initialDevCode: data.devCode,
+            title: 'Enter the SMS code and choose a new password',
+            onVerified: () => {
+              toast(t('Password updated. Please sign in.'), 'success');
+              navigate('/login');
+            }
+          })
+        );
+      } else {
+        result.hidden = false;
+        result.replaceChildren(
+          h('strong', {}, 'Check your recovery details.'),
+          h('p', {}, data.message),
+          data.resetToken
+            ? frag(
+                h('p', { class: 'small' }, 'Local demo mode: the link is shown here instead of being emailed.'),
+                h('a', { class: 'btn btn-ghost btn-sm', href: `#/reset?token=${encodeURIComponent(data.resetToken)}` }, 'Open recovery link')
+              )
+            : null
+        );
+      }
     } catch (err) {
       error.textContent = err.message;
       submit.disabled = false;
     }
   });
-  return authShell('Recover account', 'We will create a link so you can set a new password.',
-    frag(
-      form,
-      h('div', { class: 'auth-divider' }, h('span', {}, 'or')),
-      otpWidget({
-        purpose: 'recovery',
-        withPassword: true,
-        title: 'Recover with phone',
-        onVerified: () => {
-          toast(t('Password updated. Please sign in.'), 'success');
-          navigate('/login');
-        }
-      })
-    ),
+  return authShell('Recover account', 'Use your email for a reset link or your phone for an SMS code.',
+    frag(form, result),
     frag('Remembered it? ', h('a', { class: 'text-link', href: '#/login' }, 'Back to sign in')));
 }
 

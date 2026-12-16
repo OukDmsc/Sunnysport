@@ -1,7 +1,7 @@
 import { h, api, toast } from './core.js';
 import { t } from './i18n.js';
 
-export function otpWidget({ purpose = 'login', verifyPhone = false, withPassword = false, onVerified, title }) {
+export function otpWidget({ purpose = 'login', verifyPhone = false, withPassword = false, onVerified, title, initialPhone = '', initialNotice = '', initialDevCode = '' }) {
   const requestPath = verifyPhone ? '/api/auth/phone/request' : '/api/auth/otp/request';
   const verifyPath = verifyPhone ? '/api/auth/phone/verify' : '/api/auth/otp/verify';
 
@@ -16,18 +16,27 @@ export function otpWidget({ purpose = 'login', verifyPhone = false, withPassword
   const newPassword = withPassword
     ? h('input', { name: 'newPassword', type: 'password', minlength: 8, required: true, placeholder: t('New password'), autocomplete: 'new-password' })
     : null;
-  const notice = h('div', { class: 'notice', hidden: true });
+  const notice = h('div', { class: 'notice', hidden: !initialNotice });
+  if (initialNotice) {
+    notice.replaceChildren(
+      h('p', {}, initialNotice),
+      initialDevCode ? h('p', {}, `${t('Test code')}: `, h('strong', {}, initialDevCode)) : null
+    );
+  }
   const error = h('p', { class: 'form-error', role: 'alert' });
   const send = h('button', { class: 'btn btn-ghost', type: 'button' }, t('Send code'));
-  const verifyRow = h('div', { class: 'otp-verify', hidden: true },
+  const verifyRow = h('div', { class: 'otp-verify', hidden: !initialPhone },
     codeInput,
     newPassword,
     h('button', { class: 'btn btn-primary', type: 'submit' }, t('Verify code'))
   );
 
+  if (initialPhone) {
+    phoneInput.value = initialPhone;
+  }
   const form = h('form', { class: 'form otp-widget' },
     title ? h('h3', {}, title) : null,
-    h('div', { class: 'otp-phone-row' }, phoneInput, send),
+    initialPhone ? h('p', { class: 'muted small' }, `Recovery phone: ${initialPhone}`) : h('div', { class: 'otp-phone-row' }, phoneInput, send),
     verifyRow,
     notice,
     error
